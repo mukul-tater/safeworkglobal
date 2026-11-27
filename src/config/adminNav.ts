@@ -36,6 +36,7 @@ export const adminNavGroups: NavGroup[] = [
     items: [
       { path: "/admin/lsps", icon: Network, label: "Rajasthan LSPs" },
       { path: "/admin/lsp-docs", icon: BookOpen, label: "LSP Developer Guide" },
+      { path: "/admin/lsp-weekly-report", icon: BarChartBig, label: "LSP weekly report" },
     ],
   },
   {

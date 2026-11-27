@@ -21,6 +21,8 @@ export interface LspSession {
   sessionExp: number;
   emitraId?: string | null;
   mobile?: string | null;
+  /** Verified launch nonce used once to bind the authenticated partner account. */
+  launchNonce?: string | null;
 }
 
 export interface LspLaunchOk {
@@ -31,6 +33,7 @@ export interface LspLaunchOk {
   state: string;
   emitra_id?: string | null;
   mobile?: string | null;
+  launch_nonce?: string | null;
   session_exp: number;
 }
 
@@ -48,6 +51,7 @@ export const LSP_DENY_REASONS: Record<string, string> = {
   unknown_lsp: 'Unknown LSP. Contact SafeWork support.',
   lsp_not_active: 'This LSP is not active. Contact SafeWork support.',
   bad_signature: 'Launch link signature is invalid.',
+  nonce_replayed: 'This launch link has already been used. Open SafeWork again from your LSP portal.',
   missing_token: 'Launch token is missing.',
   unknown_token: 'Launch token is invalid.',
   token_used: 'This launch token was already used. Request a new one.',

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { signOut as firebaseSignOut } from 'firebase/auth';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
@@ -56,11 +56,9 @@ type FormData = Record<string, any>;
  */
 export default function EmitraRegisterPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
   const { signup, user } = useAuth();
   const lspSession = getLspSession();
-  const sourceLspCode = searchParams.get('source_lsp') || lspSession?.code || null;
-  const [sourceLspId, setSourceLspId] = useState<string | null>(lspSession?.lspId ?? null);
+  const sourceLspCode = lspSession?.code || null;
   const firebaseOtp = useFirebasePhoneOtp();
   const [step, setStep] = useState(1);
   const maxReached = useMaxReachedStep(step);
@@ -92,16 +90,6 @@ export default function EmitraRegisterPage() {
     firebaseOtp.dismissRecaptchaWidgets();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [otpStep]);
-
-  useEffect(() => {
-    if (!sourceLspCode || sourceLspId) return;
-    (async () => {
-      const { data: id } = await (supabase as any).rpc('resolve_active_lsp_id', {
-        p_code: sourceLspCode,
-      });
-      if (id) setSourceLspId(id);
-    })();
-  }, [sourceLspCode, sourceLspId]);
 
   useEffect(() => {
     if (!user) {
@@ -268,7 +256,6 @@ export default function EmitraRegisterPage() {
     no_unauthorized_fees: data.no_unauthorized_fees,
     mobile_verified: mobileVerified,
     current_step: step,
-    ...(sourceLspId ? { source_lsp_id: sourceLspId } : {}),
     ...overrides,
   });
 
@@ -276,6 +263,14 @@ export default function EmitraRegisterPage() {
     const uid = user?.id || (await ensureAccount());
     if (!uid) throw new Error('Account not ready. Please verify mobile and try again.');
     await savePartnerApplication(uid, buildPayload(overrides));
+    const launchNonce = getLspSession()?.launchNonce;
+    if (launchNonce) {
+      const { data: bind, error } = await (supabase as any).rpc('bind_partner_to_lsp_launch', {
+        p_nonce: launchNonce,
+      });
+      if (error) throw error;
+      if (!bind?.ok) throw new Error('Could not securely link this partner account to 1StopAksh. Reopen SafeWork from the 1StopAksh portal.');
+    }
     return uid;
   };
 

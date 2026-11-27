@@ -48,7 +48,7 @@ where table_schema = 'public'
   and column_name in ('source_lsp_id', 'lsp_verified_at');
 ```
 
-You should see seed LSPs `RJ-CSC-01` and `RJ-EMITRA-01`, plus RPCs such as `verify_lsp_launch`, `admin_create_lsp`, `bind_partner_to_lsp`.
+You should see seed LSPs `RJ-CSC-01` and `RJ-EMITRA-01`, plus RPCs such as `verify_lsp_launch`, `admin_create_lsp`, `bind_partner_to_lsp_launch`.
 
 ## 3. Frontend
 

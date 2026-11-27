@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { signOut as firebaseSignOut } from 'firebase/auth';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
@@ -93,12 +93,9 @@ const DEFAULTS: FormData = {
 export default function EmitraOnboardingPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams] = useSearchParams();
   const { user, role, markMobileVerified } = useAuth();
   const lspSession = getLspSession();
-  const sourceLspCode = searchParams.get('source_lsp') || lspSession?.code || null;
   const continuePrefill = (location.state || {}) as AuthContinueLocationState;
-  const [sourceLspId, setSourceLspId] = useState<string | null>(lspSession?.lspId ?? null);
   const firebaseOtp = useFirebasePhoneOtp();
   const [step, setStep] = useState(1);
   const maxReached = useMaxReachedStep(step);
@@ -119,8 +116,9 @@ export default function EmitraOnboardingPage() {
     const prefill = (location.state || {}) as AuthContinueLocationState;
     return {
       ...DEFAULTS,
-      mobile: prefill.mobile || '',
-      whatsapp: prefill.mobile || '',
+      emitra_id: lspSession?.emitraId || '',
+      mobile: lspSession?.mobile || prefill.mobile || '',
+      whatsapp: lspSession?.mobile || prefill.mobile || '',
       email: prefill.email || '',
     };
   });
@@ -179,16 +177,6 @@ export default function EmitraOnboardingPage() {
     firebaseOtp.dismissRecaptchaWidgets();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when entering an OTP step
   }, [otpStep, agreementOtpStep]);
-
-  useEffect(() => {
-    if (!sourceLspCode || sourceLspId) return;
-    (async () => {
-      const { data: id } = await (supabase as any).rpc('resolve_active_lsp_id', {
-        p_code: sourceLspCode,
-      });
-      if (id) setSourceLspId(id);
-    })();
-  }, [sourceLspCode, sourceLspId]);
 
   useEffect(() => {
     if (!user) {
@@ -570,7 +558,6 @@ export default function EmitraOnboardingPage() {
           }
         : {}),
       current_step: step,
-      ...(sourceLspId ? { source_lsp_id: sourceLspId } : {}),
       ...overrides,
     };
   };
@@ -609,6 +596,16 @@ export default function EmitraOnboardingPage() {
     }
     if (Object.keys(uploaded).length) update(uploaded);
     await savePartnerApplication(uid, buildPayload({ shop_photo_url: shopPhotoUrl, ...uploaded, ...overrides }) as any);
+    const launchNonce = getLspSession()?.launchNonce;
+    if (launchNonce) {
+      const { data: bind, error } = await (supabase as any).rpc('bind_partner_to_lsp_launch', {
+        p_nonce: launchNonce,
+      });
+      if (error) throw error;
+      if (!bind?.ok) {
+        throw new Error('Could not securely link this partner account to 1StopAksh. Reopen SafeWork from the 1StopAksh portal.');
+      }
+    }
     return uid;
   };
 

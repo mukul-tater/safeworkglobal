@@ -515,10 +515,7 @@ def build_safework_launch_url(emitra_id: str = "", mobile: str = "") -> str:
               </li>
               <li>Help LSP implement launch API using samples above.</li>
               <li>UAT with one-time or HMAC URL → login → verify → dashboard.</li>
-              <li>
-                Confirm <code>source_lsp_id</code> on partner after verify and on new{' '}
-                <code>partner_workers</code>.
-              </li>
+              <li>Confirm the verified launch is linked to the partner account and registered workers are attributed to that account.</li>
               <li>Mark LSP active; monitor denied reasons during pilot.</li>
             </ol>
           </Sub>
@@ -535,7 +532,7 @@ def build_safework_launch_url(emitra_id: str = "", mobile: str = "") -> str:
               </li>
               <li>
                 RPCs: <code>verify_lsp_launch</code>, <code>consume_lsp_launch_token</code>,{' '}
-                <code>bind_partner_to_lsp</code>, …
+                <code>bind_partner_to_lsp_launch</code>, …
               </li>
               <li>
                 Schema: migration <code>20260729100000_lsp_partners.sql</code>

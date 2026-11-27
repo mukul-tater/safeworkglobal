@@ -13,6 +13,7 @@ function toSession(result: Extract<LspLaunchResult, { ok: true }>): LspSession {
     sessionExp: result.session_exp,
     emitraId: result.emitra_id ?? null,
     mobile: result.mobile ?? null,
+    launchNonce: result.launch_nonce ?? null,
   };
 }
 

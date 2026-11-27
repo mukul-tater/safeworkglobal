@@ -126,6 +126,7 @@ const InterviewerLoginPage = lazy(() => import("./modules/interviewer/pages/Inte
 const InterviewerQueuePage = lazy(() => import("./modules/interviewer/pages/InterviewerQueuePage"));
 const AdminLsps = lazy(() => import("./pages/admin/AdminLsps"));
 const AdminLspDeveloperDocs = lazy(() => import("./pages/admin/AdminLspDeveloperDocs"));
+const AdminLspWeeklyReport = lazy(() => import("./pages/admin/AdminLspWeeklyReport"));
 const LspEntryPage = lazy(() => import("./modules/lsp/pages/LspEntryPage"));
 const LspVerifyPage = lazy(() => import("./modules/lsp/pages/LspVerifyPage"));
 const LspDeniedPage = lazy(() => import("./modules/lsp/pages/LspDeniedPage"));
@@ -488,6 +489,7 @@ function AppShell() {
           <Route path="/admin/emitra/analytics" element={<AdminRoute><AdminEmitraAnalytics /></AdminRoute>} />
           <Route path="/admin/lsps" element={<AdminRoute><AdminLsps /></AdminRoute>} />
           <Route path="/admin/lsp-docs" element={<AdminRoute><AdminLspDeveloperDocs /></AdminRoute>} />
+          <Route path="/admin/lsp-weekly-report" element={<AdminRoute><AdminLspWeeklyReport /></AdminRoute>} />
           <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
 
           <Route path="*" element={<NotFound />} />

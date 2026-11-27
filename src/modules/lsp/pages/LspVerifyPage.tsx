@@ -133,9 +133,12 @@ export default function LspVerifyPage() {
         return;
       }
 
-      const { data: bind, error: bindErr } = await (supabase as any).rpc('bind_partner_to_lsp', {
-        p_lsp_id: session.lspId,
-        p_emitra_id: emitraId.trim(),
+      if (!session.launchNonce) {
+        setError('This launch cannot be securely linked. Open SafeWork again from the 1StopAksh portal.');
+        return;
+      }
+      const { data: bind, error: bindErr } = await (supabase as any).rpc('bind_partner_to_lsp_launch', {
+        p_nonce: session.launchNonce,
       });
 
       if (bindErr) {
@@ -147,6 +150,10 @@ export default function LspVerifyPage() {
         setError(
           reason === 'emitra_mismatch'
             ? 'E-Mitra ID does not match your partner profile.'
+            : reason === 'launch_already_claimed'
+              ? 'This 1StopAksh launch has already been used by another account.'
+              : reason === 'invalid_launch' || reason === 'expired'
+                ? 'This launch has expired or was already used. Open SafeWork again from the 1StopAksh portal.'
             : reason === 'partner_not_approved'
               ? 'Your partner application is not approved yet.'
               : reason === 'no_profile'
