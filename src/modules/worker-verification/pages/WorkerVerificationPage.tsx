@@ -795,7 +795,7 @@ export default function WorkerVerificationPage({
       setJourneyWorkPhrase(null);
       return;
     }
-    void getServiceChargeForJob(jobId)
+    void getServiceChargeForJob(jobId, subjectId)
       .then((fee) => {
         if (!cancelled) setAssessmentFee(fee);
       })

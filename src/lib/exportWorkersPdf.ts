@@ -59,6 +59,7 @@ interface ApplicationRow {
   status: string;
   applied_at: string | null;
   job_id: string;
+  applied_service_charge: number | null;
   jobs: JobRow | JobRow[] | null;
 }
 
@@ -263,8 +264,9 @@ function applicationSummary(app: ApplicationRow): string {
   const job = extractJob(app.jobs);
   const title = job?.title || "Untitled job";
   const country = job?.country ? ` · ${job.country}` : "";
-  const fee = job?.service_charge != null && Number.isFinite(job.service_charge)
-    ? ` · ₹${Number(job.service_charge).toLocaleString("en-IN")}`
+  const amount = app.applied_service_charge ?? job?.service_charge;
+  const fee = amount != null && Number.isFinite(amount)
+    ? ` · ₹${Number(amount).toLocaleString("en-IN")}`
     : "";
   const status = app.status ? ` (${app.status.toLowerCase().replace(/_/g, " ")})` : "";
   const applied = dateCell(app.applied_at);
@@ -406,7 +408,7 @@ export async function buildWorkersPdf(workers: WorkerExportSource[], fieldIds: s
           (slice) =>
             supabase
               .from("job_applications")
-              .select("worker_id, status, applied_at, job_id, jobs(id, title, country, location, service_charge)")
+              .select("worker_id, status, applied_at, job_id, applied_service_charge, jobs(id, title, country, location, service_charge)")
               .in("worker_id", slice)
               .order("applied_at", { ascending: false }),
           ids,
@@ -549,7 +551,7 @@ export async function buildWorkersPdf(workers: WorkerExportSource[], fieldIds: s
     const serviceCharges = Array.from(
       new Set(
         workerApps
-          .map((a) => extractJob(a.jobs)?.service_charge)
+          .map((a) => a.applied_service_charge ?? extractJob(a.jobs)?.service_charge)
           .filter((fee): fee is number => fee != null && Number.isFinite(fee))
           .map((fee) => `₹${Number(fee).toLocaleString("en-IN")}`),
       ),

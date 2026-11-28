@@ -62,8 +62,23 @@ export async function getOrCreateVerification(userId: string): Promise<WorkerVer
   return created as WorkerVerification;
 }
 
-export async function getServiceChargeForJob(jobId: string | null | undefined): Promise<number> {
+export async function getServiceChargeForJob(
+  jobId: string | null | undefined,
+  workerId?: string | null,
+): Promise<number> {
   if (!jobId) return 0;
+  if (workerId) {
+    const { data: application, error: applicationError } = await supabase
+      .from('job_applications')
+      .select('applied_service_charge')
+      .eq('worker_id', workerId)
+      .eq('job_id', jobId)
+      .maybeSingle();
+    if (applicationError) throw new Error(applicationError.message);
+    if (application?.applied_service_charge != null) {
+      return resolveServiceChargeInr(application.applied_service_charge);
+    }
+  }
   const { data, error } = await supabase
     .from('jobs')
     .select('service_charge')

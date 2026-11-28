@@ -1454,6 +1454,7 @@ export type Database = {
       }
       job_applications: {
         Row: {
+          applied_service_charge: number | null
           applied_at: string | null
           cover_letter: string | null
           employer_id: string | null
@@ -1466,6 +1467,7 @@ export type Database = {
           worker_id: string
         }
         Insert: {
+          applied_service_charge?: number | null
           applied_at?: string | null
           cover_letter?: string | null
           employer_id?: string | null
@@ -1478,6 +1480,7 @@ export type Database = {
           worker_id: string
         }
         Update: {
+          applied_service_charge?: number | null
           applied_at?: string | null
           cover_letter?: string | null
           employer_id?: string | null

@@ -198,20 +198,11 @@ serve(async (req) => {
   }
 
   async function resolveAssessmentFee(payerId: string): Promise<number> {
-    const { data: row, error } = await admin
-      .from("worker_verification")
-      .select("journey_job_id")
-      .eq("user_id", payerId)
-      .maybeSingle();
+    const { data, error } = await admin.rpc("assessment_fee_for_worker", {
+      p_user_id: payerId,
+    });
     if (error) throw new Error(error.message);
-    if (!row?.journey_job_id) return 0;
-    const { data: job, error: jobErr } = await admin
-      .from("jobs")
-      .select("service_charge")
-      .eq("id", row.journey_job_id)
-      .maybeSingle();
-    if (jobErr) throw new Error(jobErr.message);
-    const n = Number(job?.service_charge);
+    const n = Number(data);
     if (!Number.isFinite(n) || n < 1) return 0;
     return n;
   }
