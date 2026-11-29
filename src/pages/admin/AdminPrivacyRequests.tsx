@@ -99,7 +99,7 @@ export default function AdminPrivacyRequests() {
                 <button key={row.id} onClick={() => setSelectedId(row.id)} className="w-full rounded-md border p-3 text-left hover:bg-muted">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium">{typeLabels[row.request_type] || row.request_type}</span>
-                    <Badge variant="outline">{row.status.replaceAll("_", " ")}</Badge>
+                    <Badge variant="outline">{row.status.replace(/_/g, " ")}</Badge>
                   </div>
                   <p className="mt-1 truncate text-xs text-muted-foreground">{profiles[row.requester_id || ""]?.email || row.requester_id || "Account deleted"}</p>
                   <p className="mt-1 text-xs text-muted-foreground">{new Date(row.created_at).toLocaleString()}</p>
@@ -125,7 +125,7 @@ export default function AdminPrivacyRequests() {
                     <Label htmlFor="privacy-status">Status</Label>
                     <Select value={status} onValueChange={setStatus}>
                       <SelectTrigger id="privacy-status"><SelectValue /></SelectTrigger>
-                      <SelectContent>{statuses.map((value) => <SelectItem key={value} value={value}>{value.replaceAll("_", " ")}</SelectItem>)}</SelectContent>
+                      <SelectContent>{statuses.map((value) => <SelectItem key={value} value={value}>{value.replace(/_/g, " ")}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                   <div className="space-y-2">
