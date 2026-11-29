@@ -4,116 +4,77 @@ import MobileBottomNav from "@/components/MobileBottomNav";
 import SEOHead from "@/components/SEOHead";
 import { SAFEWORK_CONTACT } from "@/config/workerSupport";
 
+const requestLink = (subject: string) =>
+  `/privacy/request?type=${encodeURIComponent(subject)}`;
+
 export default function PrivacyPolicy() {
   return (
     <div className="min-h-screen bg-background has-mobile-nav">
-      <SEOHead
-        title="Privacy Policy | SafeWork Global"
-        description="Learn how SafeWork Global collects, uses, and protects your personal data."
-      />
+      <SEOHead title="Privacy Policy | SafeWork Global" description="How SafeWork Global collects and uses personal data and how to exercise your privacy rights." />
       <Header />
       <main className="container mx-auto px-4 sm:px-6 py-12 max-w-4xl">
-        <h1 className="text-3xl sm:text-4xl font-bold font-heading text-foreground mb-2">Privacy Policy</h1>
-        <p className="text-muted-foreground mb-10 text-sm">Last updated: {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
-
+        <h1 className="text-3xl sm:text-4xl font-bold font-heading text-foreground mb-2">Privacy Notice</h1>
+        <p className="text-muted-foreground mb-10 text-sm">Effective date: 29 November 2026</p>
         <div className="prose prose-neutral dark:prose-invert max-w-none space-y-8 text-foreground/90">
           <section>
-            <h2 className="text-xl font-semibold font-heading text-foreground">1. Introduction</h2>
-            <p>SafeWorkGlobal ("we", "us", or "our") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard your personal information when you use our platform, website, and services (collectively, the "Services").</p>
+            <h2 className="text-xl font-semibold font-heading text-foreground">Who is responsible for your data?</h2>
+            <p>SafeWork Global is a service operated by {SAFEWORK_CONTACT.operatingCompany} (“SafeWork”, “we”, “us”). We decide why and how personal data is processed for this service. Contact our privacy/grievance channel at <a href={`mailto:${SAFEWORK_CONTACT.email}`} className="text-primary underline">{SAFEWORK_CONTACT.email}</a> or {SAFEWORK_CONTACT.mobileDisplay}. We aim to resolve privacy grievances within 30 days and will respond within any shorter period required by law. In all cases, we will respond within the period required by applicable law, which may allow up to 90 days for a grievance.</p>
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold font-heading text-foreground">2. Information We Collect</h2>
-            <h3 className="text-lg font-medium text-foreground">2.1 Information You Provide</h3>
+            <h2 className="text-xl font-semibold font-heading text-foreground">Data we collect and why</h2>
+            <p>Depending on the service you use, we collect the following data for the stated purposes:</p>
+            <ul className="list-disc pl-6 space-y-2">
+              <li><strong>Account and contact data</strong> (name, phone, email, login and verification records): create and secure accounts, communicate with you, and provide support.</li>
+              <li><strong>Worker profile and application data</strong> (location, skills, work history, education, preferences, resume, photos, job applications and journey progress): create your profile, assess eligibility, match you to jobs, and share application information with employers you apply to and the recruitment/placement partners supporting that application.</li>
+              <li><strong>Identity and verification data</strong> (government ID details and images, passport/PAN/Aadhaar details where supplied, selfie, verification outcomes): confirm identity, assess eligibility, prevent fraud, and complete recruitment, placement, immigration or legal processes. Access is limited to staff and verification or placement providers who need it for those purposes.</li>
+              <li><strong>Employer data</strong> (contact, company, job and hiring information): operate employer accounts, publish jobs and manage applications.</li>
+              <li><strong>Partner data</strong> (owner and centre details, contact information, business/identity documents, declarations and payout details): verify and administer partner accounts, attribute referrals, calculate payouts and prevent misuse.</li>
+              <li><strong>Payment and transaction records</strong> (amounts, status, provider reference and invoices; card/bank credentials are handled by payment providers): collect service charges, reconcile payments, issue refunds and maintain financial records.</li>
+              <li><strong>Service and device data</strong> (security logs, device/browser information, pages and actions): operate the service, troubleshoot, protect accounts and detect abuse.</li>
+            </ul>
+            <p>We ask for information in context and explain when it is required. If required information is not provided, we may be unable to provide the related verification, application, partner or payment service.</p>
+          </section>
+
+          <section>
+            <h2 className="text-xl font-semibold font-heading text-foreground">Sharing and transfers</h2>
+            <p>We share only data needed for the purpose: with an employer for a job you apply to; with our designated recruitment/placement and verification providers for the relevant process; with hosting, communication and payment providers acting on our instructions; and with public authorities where law or a valid process requires it. We do not permit service providers to use your data for their own unrelated purposes. Some providers or employers may process data outside India; we apply safeguards and follow transfer restrictions that apply under Indian law.</p>
+            <p>For a partner referral arrangement, we intend to share only the partner identifier and aggregate referral/registration counts unless the service needs specific candidate data and the notice shown to you explains that use. We will identify the partner and the data shared at the relevant collection point before enabling that data flow.</p>
+          </section>
+
+          <section>
+            <h2 className="text-xl font-semibold font-heading text-foreground">Retention and security</h2>
+            <p>We keep personal data only while it is needed for the purpose for which it was collected, to provide an active service, or to meet a legal record-keeping requirement. When the purpose ends and no legal retention requirement applies, we will erase the data or make it non-identifying. Some financial, recruitment and dispute records may need to be retained for legally prescribed periods. We are establishing a retention schedule for each data category; contact us to ask about the applicable period for your records.</p>
+            <p>We use access controls and technical safeguards intended to protect data. No online service can promise absolute security. If a personal data breach occurs, we will take steps to contain and investigate it and notify affected people and authorities as required by applicable law.</p>
+          </section>
+
+          <section>
+            <h2 className="text-xl font-semibold font-heading text-foreground">Browser storage and site visits</h2>
+            <p>We use essential browser storage for sign-in and verification state, language preferences, temporary application progress and partner-session continuity. A partner launch cookie is used where needed to preserve a referral session. We also count site visits once per browser session and store aggregate daily totals rather than a per-visitor visit record for that counter. Clearing browser storage may sign you out or remove saved progress.</p>
+          </section>
+
+          <section>
+            <h2 className="text-xl font-semibold font-heading text-foreground">Your rights and requests</h2>
+            <p>You may request access to a summary of your personal data and processing, correction or completion of inaccurate data, erasure where retention is no longer required, and withdrawal of consent where processing relies on consent. You may raise a grievance with us and nominate an individual to exercise your rights as permitted by law. Withdrawing consent does not affect processing already carried out and may mean we cannot continue a service that depends on that data. We may verify your identity before acting.</p>
             <ul className="list-disc pl-6 space-y-1">
-              <li><strong>Account Information:</strong> Name, email address, phone number, and password when you register.</li>
-              <li><strong>Profile Information:</strong> Work experience, skills, certifications, education, passport details, and profile photos.</li>
-              <li><strong>Documents:</strong> Resumes, identification documents, medical certificates, and other documents you upload for verification.</li>
-              <li><strong>Communications:</strong> Messages exchanged through our platform's messaging system.</li>
-              <li><strong>Payment Information:</strong> Payment details processed through our secure payment processing systems.</li>
+              <li><a className="text-primary underline" href={requestLink("access")}>Request access</a></li>
+              <li><a className="text-primary underline" href={requestLink("correction")}>Request correction or completion</a></li>
+              <li><a className="text-primary underline" href={requestLink("erasure")}>Request erasure</a></li>
+              <li><a className="text-primary underline" href={requestLink("withdraw_consent")}>Withdraw consent</a></li>
+              <li><a className="text-primary underline" href={requestLink("grievance")}>Raise a privacy grievance</a></li>
+              <li><a className="text-primary underline" href={requestLink("nomination")}>Nominate someone to exercise your rights</a></li>
             </ul>
-
-            <h3 className="text-lg font-medium text-foreground mt-4">2.2 Information Collected Automatically</h3>
-            <ul className="list-disc pl-6 space-y-1">
-              <li>Device information (browser type, operating system, device identifiers)</li>
-              <li>Usage data (pages visited, features used, search queries)</li>
-              <li>IP address and approximate location</li>
-              <li>Cookies and similar tracking technologies</li>
-            </ul>
+            <p>Sign in to submit and track a request. If you cannot access your account, contact <a href={`mailto:${SAFEWORK_CONTACT.email}?subject=Privacy%20request`} className="text-primary underline">{SAFEWORK_CONTACT.email}</a>; we will verify your identity before handling the request. Do not email identity-document images or passwords. You may also complain to the Data Protection Board of India through the process it makes available.</p>
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold font-heading text-foreground">3. How We Use Your Information</h2>
-            <ul className="list-disc pl-6 space-y-1">
-              <li>To provide, maintain, and improve our Services</li>
-              <li>To match workers with relevant job opportunities</li>
-              <li>To verify identities and documents for trust and safety</li>
-              <li>To process payments and manage billing transactions</li>
-              <li>To communicate with you about opportunities, updates, and support</li>
-              <li>To comply with legal obligations, including immigration and labor laws</li>
-              <li>To detect and prevent fraud, abuse, and security incidents</li>
-            </ul>
+            <h2 className="text-xl font-semibold font-heading text-foreground">Children</h2>
+            <p>Our recruitment and partner services are intended for people aged 18 and older. If you are under 18, do not create an account or submit personal data. Contact us if you believe a child’s data has been submitted so we can review it.</p>
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold font-heading text-foreground">4. Information Sharing</h2>
-            <p>We share your information only in the following circumstances:</p>
-            <ul className="list-disc pl-6 space-y-1">
-              <li><strong>With Employers:</strong> Your profile, skills, and application materials are shared with employers you apply to.</li>
-              <li><strong>With Verification Partners:</strong> Document and identity verification providers to validate your credentials.</li>
-              <li><strong>Government Authorities:</strong> When required by law, such as for visa processing or labor compliance.</li>
-              <li><strong>Service Providers:</strong> Third-party services that help us operate the platform (hosting, analytics, email).</li>
-              <li><strong>With Your Consent:</strong> In any other circumstances where you have given explicit consent.</li>
-            </ul>
-          </section>
-
-          <section>
-            <h2 className="text-xl font-semibold font-heading text-foreground">5. Data Security</h2>
-            <p>We implement industry-standard security measures including encryption in transit and at rest, role-based access controls, and regular security audits. However, no method of electronic storage is 100% secure, and we cannot guarantee absolute security.</p>
-          </section>
-
-          <section>
-            <h2 className="text-xl font-semibold font-heading text-foreground">6. Data Retention</h2>
-            <p>We retain your personal information for as long as your account is active or as needed to provide Services. We may retain certain information as required by law or for legitimate business purposes, such as resolving disputes and enforcing agreements.</p>
-          </section>
-
-          <section>
-            <h2 className="text-xl font-semibold font-heading text-foreground">7. Your Rights</h2>
-            <p>Depending on your jurisdiction, you may have the right to:</p>
-            <ul className="list-disc pl-6 space-y-1">
-              <li>Access, correct, or delete your personal data</li>
-              <li>Object to or restrict processing of your data</li>
-              <li>Data portability — receive your data in a structured format</li>
-              <li>Withdraw consent at any time</li>
-              <li>Lodge a complaint with a data protection authority</li>
-            </ul>
-            <p className="mt-2">To exercise these rights, contact us at <a href="mailto:mukultater@safeworkglobal.com" className="text-primary underline">mukultater@safeworkglobal.com</a>.</p>
-          </section>
-
-          <section>
-            <h2 className="text-xl font-semibold font-heading text-foreground">8. International Data Transfers</h2>
-            <p>As a global platform, your information may be transferred to and processed in countries other than your own. We ensure appropriate safeguards are in place for such transfers in compliance with applicable data protection laws.</p>
-          </section>
-
-          <section>
-            <h2 className="text-xl font-semibold font-heading text-foreground">9. Cookies</h2>
-            <p>We use essential cookies to operate the platform and analytics cookies to understand usage patterns. You can manage cookie preferences through your browser settings.</p>
-          </section>
-
-          <section>
-            <h2 className="text-xl font-semibold font-heading text-foreground">10. Changes to This Policy</h2>
-            <p>We may update this Privacy Policy from time to time. We will notify you of material changes by posting the updated policy on this page and updating the "Last updated" date.</p>
-          </section>
-
-          <section>
-            <h2 className="text-xl font-semibold font-heading text-foreground">11. Contact Us</h2>
-            <p>If you have questions about this Privacy Policy, please contact us at:</p>
-            <ul className="list-none space-y-1">
-              <li>Email: <a href={`mailto:${SAFEWORK_CONTACT.email}`} className="text-primary underline">{SAFEWORK_CONTACT.email}</a></li>
-              <li>WhatsApp / Mobile: <a href={SAFEWORK_CONTACT.whatsappUrl} className="text-primary underline" target="_blank" rel="noopener noreferrer">{SAFEWORK_CONTACT.whatsappDisplay}</a></li>
-              <li>Registered Address: {SAFEWORK_CONTACT.officeAddress}</li>
-              <li>Office Address: {SAFEWORK_CONTACT.workingAddress}</li>
-            </ul>
+            <h2 className="text-xl font-semibold font-heading text-foreground">Changes and contact</h2>
+            <p>We will publish material changes here and update the effective date. For privacy questions or requests, write to <a href={`mailto:${SAFEWORK_CONTACT.email}`} className="text-primary underline">{SAFEWORK_CONTACT.email}</a>. Address: {SAFEWORK_CONTACT.officeAddress}.</p>
           </section>
         </div>
       </main>

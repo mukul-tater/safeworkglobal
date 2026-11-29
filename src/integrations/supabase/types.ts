@@ -2854,6 +2854,8 @@ export type Database = {
           owner_photo_url: string | null
           pan_card_url: string | null
           pan_number: string | null
+          partner_privacy_notice_accepted_at: string | null
+          partner_privacy_notice_version: string | null
           partner_code: string | null
           pincode: string | null
           regions_covered: string[] | null
@@ -2931,6 +2933,8 @@ export type Database = {
           owner_photo_url?: string | null
           pan_card_url?: string | null
           pan_number?: string | null
+          partner_privacy_notice_accepted_at?: string | null
+          partner_privacy_notice_version?: string | null
           partner_code?: string | null
           pincode?: string | null
           regions_covered?: string[] | null
@@ -3008,6 +3012,8 @@ export type Database = {
           owner_photo_url?: string | null
           pan_card_url?: string | null
           pan_number?: string | null
+          partner_privacy_notice_accepted_at?: string | null
+          partner_privacy_notice_version?: string | null
           partner_code?: string | null
           pincode?: string | null
           regions_covered?: string[] | null
@@ -3064,6 +3070,8 @@ export type Database = {
           owner_name: string | null
           pan: string | null
           partner_id: string
+          partner_privacy_notice_accepted_at: string | null
+          partner_privacy_notice_version: string | null
           pincode: string | null
           updated_at: string
           upi: string | null
@@ -3082,6 +3090,8 @@ export type Database = {
           owner_name?: string | null
           pan?: string | null
           partner_id: string
+          partner_privacy_notice_accepted_at?: string | null
+          partner_privacy_notice_version?: string | null
           pincode?: string | null
           updated_at?: string
           upi?: string | null
@@ -3100,6 +3110,8 @@ export type Database = {
           owner_name?: string | null
           pan?: string | null
           partner_id?: string
+          partner_privacy_notice_accepted_at?: string | null
+          partner_privacy_notice_version?: string | null
           pincode?: string | null
           updated_at?: string
           upi?: string | null
@@ -3794,6 +3806,45 @@ export type Database = {
           uae_delivery_service_charge_inr?: number
           uae_service_charge_inr?: number
           ukraine_service_charge_inr?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      privacy_requests: {
+        Row: {
+          assigned_to: string | null
+          closed_at: string | null
+          created_at: string
+          details: string
+          id: string
+          request_type: string
+          requester_id: string | null
+          response_summary: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          assigned_to?: string | null
+          closed_at?: string | null
+          created_at?: string
+          details?: string
+          id?: string
+          request_type: string
+          requester_id?: string | null
+          response_summary?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_to?: string | null
+          closed_at?: string | null
+          created_at?: string
+          details?: string
+          id?: string
+          request_type?: string
+          requester_id?: string | null
+          response_summary?: string | null
+          status?: string
           updated_at?: string
         }
         Relationships: []
@@ -5664,6 +5715,9 @@ export type Database = {
           visa_countries: string[] | null
           work_preference: string | null
           years_of_experience: number | null
+          worker_profile_notice_accepted_at: string | null
+          worker_profile_notice_recorded_by: string | null
+          worker_profile_notice_version: string | null
         }
         Insert: {
           availability?: string | null
@@ -5696,6 +5750,9 @@ export type Database = {
           visa_countries?: string[] | null
           work_preference?: string | null
           years_of_experience?: number | null
+          worker_profile_notice_accepted_at?: string | null
+          worker_profile_notice_recorded_by?: string | null
+          worker_profile_notice_version?: string | null
         }
         Update: {
           availability?: string | null
@@ -5728,6 +5785,9 @@ export type Database = {
           visa_countries?: string[] | null
           work_preference?: string | null
           years_of_experience?: number | null
+          worker_profile_notice_accepted_at?: string | null
+          worker_profile_notice_recorded_by?: string | null
+          worker_profile_notice_version?: string | null
         }
         Relationships: []
       }
@@ -5788,6 +5848,8 @@ export type Database = {
           has_visa: boolean | null
           id: string
           kyc_consent_at: string | null
+          kyc_consent_notice_version: string | null
+          kyc_consent_recorded_by: string | null
           kyc_status: string
           kyc_submitted_at: string | null
           languages: string[] | null
@@ -5840,6 +5902,8 @@ export type Database = {
           has_visa?: boolean | null
           id?: string
           kyc_consent_at?: string | null
+          kyc_consent_notice_version?: string | null
+          kyc_consent_recorded_by?: string | null
           kyc_status?: string
           kyc_submitted_at?: string | null
           languages?: string[] | null
@@ -5892,6 +5956,8 @@ export type Database = {
           has_visa?: boolean | null
           id?: string
           kyc_consent_at?: string | null
+          kyc_consent_notice_version?: string | null
+          kyc_consent_recorded_by?: string | null
           kyc_status?: string
           kyc_submitted_at?: string | null
           languages?: string[] | null

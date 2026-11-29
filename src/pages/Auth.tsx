@@ -506,6 +506,11 @@ export default function Auth() {
                   <ArrowLeft className="h-3.5 w-3.5" /> Change role
                 </button>
 
+                <div className="rounded-md border bg-muted/30 p-3 text-xs leading-relaxed" role="note">
+                  <strong>Account data notice:</strong> We use your name, phone/email and sign-in verification details to create and secure your account, communicate about the service and provide support. Your selected role determines any additional profile information requested and its use; we show that notice when you provide it. You can request access, correction, erasure where legally permitted, or withdraw consent by emailing{' '}
+                  <a className="underline" href="mailto:mukultater@safeworkglobal.com?subject=Privacy%20request">mukultater@safeworkglobal.com</a>. See our <Link to="/privacy" className="underline">Privacy Notice</Link>.
+                </div>
+
                 <GoogleButton label="Sign up with Google" context="signup" />
                 
                 <div className="relative">

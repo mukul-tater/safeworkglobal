@@ -22,6 +22,7 @@ export interface PartnerProfile {
   mobile: string | null;
   whatsapp: string | null;
   email: string | null;
+  accepted_privacy?: boolean | null;
   emitra_id: string | null;
   village_city: string | null;
   state: string | null;
@@ -69,6 +70,8 @@ export interface PartnerProfile {
   agree_not_sub_agent?: boolean | null;
   agreement_accepted_via_otp?: boolean | null;
   agreement_accepted_at?: string | null;
+  partner_privacy_notice_version?: string | null;
+  partner_privacy_notice_accepted_at?: string | null;
   status: string;
   partner_code: string | null;
   tier: PartnerTier | null;

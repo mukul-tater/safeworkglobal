@@ -432,6 +432,7 @@ export default function WorkerVerificationPage({
   const [education, setEducation] = useState('');
   const [tenthPass, setTenthPass] = useState<boolean | null>(null);
   const [ecrCategory, setEcrCategory] = useState<string | null>(null);
+  const [essentialsPrivacyAccepted, setEssentialsPrivacyAccepted] = useState(false);
 
   const [quizItems, setQuizItems] = useState<SkillQuizItem[]>([]);
   const [quizAnswers, setQuizAnswers] = useState<Record<string, boolean | string | undefined>>({});
@@ -1075,6 +1076,7 @@ export default function WorkerVerificationPage({
         passportNumber: passport || null,
         passportExpiry: passportExpiry || null,
         requirePanAndPassport,
+        consentRecordedBy: user?.id || null,
       });
       setRow(next);
       setForceIdentity(false);
@@ -1150,6 +1152,10 @@ export default function WorkerVerificationPage({
 
   const onSaveEssentials = async () => {
     if (!subjectId) return;
+    if (!essentialsPrivacyAccepted) {
+      toast.error('Please read and acknowledge the worker profile data notice');
+      return;
+    }
     const trimmedEmail = email.trim().toLowerCase();
     if (!isValidContactEmail(trimmedEmail)) {
       toast.error('Enter a real email address before continuing');
@@ -1218,6 +1224,7 @@ export default function WorkerVerificationPage({
         education_level: education,
         tenth_pass: tenthPass,
         languages,
+        consentRecordedBy: user?.id || null,
       });
       setRow(next);
       setSavedLanguages(languages);
@@ -1928,6 +1935,14 @@ export default function WorkerVerificationPage({
               </Button>
             }
           >
+              <div className="mb-4 rounded-md border bg-muted/30 p-3 text-xs leading-relaxed">
+                <strong>Worker profile data notice:</strong> We use your email, location, gender, education/Class 10 status, languages, profile details and any resume you provide to create your worker profile, assess eligibility, match jobs and support applications. Relevant application information may be shared with employers you apply to and recruitment/placement providers for that process. You may request access, correction, erasure where legally permitted, or withdraw consent at{' '}
+                <a className="underline" href="mailto:mukultater@safeworkglobal.com?subject=Privacy%20request">mukultater@safeworkglobal.com</a>. See the <Link to="/privacy" className="underline">Privacy Notice</Link>.
+              </div>
+              <label className="mb-4 flex items-start gap-2 text-xs">
+                <input type="checkbox" className="mt-0.5" checked={essentialsPrivacyAccepted} disabled={saving} onChange={(event) => setEssentialsPrivacyAccepted(event.target.checked)} />
+                <span>{partnerKiosk ? 'The worker has read the notice and personally agreed to this profile data use. I am recording that acknowledgement as their authorized partner representative.' : 'I have read and understood the worker profile data notice and Privacy Notice.'}</span>
+              </label>
               <div className="grid sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label>Name</Label>
@@ -2722,6 +2737,10 @@ export default function WorkerVerificationPage({
                   {hasKycDoc(kycDocs, ['resume']) ? ' A resume is already on file.' : ''}
                 </p>
               </div>
+              <div className="rounded-md border bg-muted/30 p-3 text-xs leading-relaxed" role="note">
+                <strong>Identity data notice:</strong> We collect your Aadhaar number and images, face photo, and any PAN or passport details/documents you provide to verify identity and eligibility and support your job application and placement process. SafeWork staff and service providers assisting with verification may access them; relevant application information may be shared with an employer or recruitment partner for a job you pursue. You can ask us to access, correct, erase data where retention is not legally required, or withdraw consent by emailing{' '}
+                <a className="underline" href="mailto:mukultater@safeworkglobal.com?subject=Privacy%20request">mukultater@safeworkglobal.com</a>. Withdrawing consent may stop verification or placement steps that rely on these documents. See the <Link to="/privacy" className="underline">Privacy Notice</Link> for more information.
+              </div>
               <label className="flex items-start gap-2 text-xs cursor-pointer">
                 <input
                   type="checkbox"
@@ -2731,7 +2750,9 @@ export default function WorkerVerificationPage({
                   onChange={(e) => setKycConsent(e.target.checked)}
                 />
                 <span>
-                  I consent to SafeWork Global verifying my identity documents for job placement. The information is accurate.
+                  {partnerKiosk
+                    ? 'The worker has read the notice and personally consented to the collection and use of their identity data for identity verification, eligibility and job placement. I am recording that consent as their authorized partner representative.'
+                    : 'I consent to the collection and use of the identity data described above for identity verification, eligibility and job placement. I confirm the information I submitted is accurate.'}
                 </span>
               </label>
           </StageActionShell>

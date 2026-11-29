@@ -78,6 +78,7 @@ const DEFAULTS: FormData = {
   address_proof_url: '',
   emitra_certificate_url: '',
   accepted_terms: false,
+  accepted_privacy: false,
   no_jobs_promise: false,
   agree_no_misrepresentation: false,
   no_unauthorized_fees: false,
@@ -557,6 +558,9 @@ export default function EmitraOnboardingPage() {
       address_proof_url: data.address_proof_url || null,
       emitra_certificate_url: data.emitra_certificate_url || null,
       accepted_terms: !!data.accepted_terms,
+      accepted_privacy: !!data.accepted_privacy,
+      partner_privacy_notice_version: data.accepted_privacy ? 'partner-privacy-notice-2026-11-29-v1' : null,
+      partner_privacy_notice_accepted_at: data.accepted_privacy ? new Date().toISOString() : null,
       no_jobs_promise: !!data.no_jobs_promise,
       agree_no_misrepresentation: !!data.agree_no_misrepresentation,
       no_unauthorized_fees: !!data.no_unauthorized_fees,
@@ -939,6 +943,10 @@ export default function EmitraOnboardingPage() {
 
           {step === 2 && (
             <div className="space-y-8">
+              <div className="rounded-md border bg-muted/30 p-3 text-xs leading-relaxed" role="note">
+                <strong>Partner data notice:</strong> We collect your centre and contact details, owner details, E-Mitra/CSC identifier, location, Aadhaar or other government ID, PAN if supplied, and identity, address and authorization documents. We use them to verify and administer your partner account, prevent misuse, attribute candidate referrals and meet legal requirements. Relevant details may be accessed by SafeWork staff and service providers supporting those purposes. We do not need candidate identity documents for partner attribution. You can request access, correction, erasure where legally permitted, or withdraw consent by emailing{' '}
+                <a className="underline" href="mailto:mukultater@safeworkglobal.com?subject=Privacy%20request">mukultater@safeworkglobal.com</a>. See the <Link to="/privacy" className="underline">Privacy Notice</Link>.
+              </div>
               <section className="space-y-4">
                 <h3 className="text-sm font-semibold text-foreground">Identity</h3>
                 <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 [&>*]:min-w-0">
@@ -1029,6 +1037,13 @@ export default function EmitraOnboardingPage() {
                     />
                   ))}
                 </div>
+                <Decl
+                  id="accepted_privacy"
+                  checked={!!data.accepted_privacy}
+                  error={errors.accepted_privacy}
+                  onChange={(value) => update({ accepted_privacy: value })}
+                  label="I have read and understood the Partner data notice and Privacy Notice."
+                />
               </section>
             </div>
           )}

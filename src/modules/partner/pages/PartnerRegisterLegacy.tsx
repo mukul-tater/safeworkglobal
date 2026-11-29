@@ -73,6 +73,7 @@ export default function PartnerRegisterLegacy() {
   const [firebaseIdToken, setFirebaseIdToken] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [privacyNoticeAccepted, setPrivacyNoticeAccepted] = useState(false);
   const [form, setForm] = useState({
     partner_type_id: "",
     company_name: "",
@@ -286,6 +287,10 @@ export default function PartnerRegisterLegacy() {
   };
 
   const submit = async () => {
+    if (!privacyNoticeAccepted) {
+      toast.error("Review and acknowledge the partner privacy notice before continuing");
+      return;
+    }
     if (!form.partner_type_id || !form.company_name || !form.mobile) {
       toast.error("Fill required fields (company, mobile, partner type)");
       return;
@@ -333,6 +338,8 @@ export default function PartnerRegisterLegacy() {
           pincode: form.pincode || null,
           pan: form.pan || null,
           gst: form.gst || null,
+          partner_privacy_notice_version: "partner-privacy-notice-2026-11-29-v1",
+          partner_privacy_notice_accepted_at: new Date().toISOString(),
           bank: {
             holder: form.account_holder || null,
             account: form.account_number || null,
@@ -378,6 +385,13 @@ export default function PartnerRegisterLegacy() {
       </div>
 
       <div className="space-y-5">
+        <div className="rounded-md border bg-muted/30 p-3 text-xs leading-relaxed">
+          <strong>Partner data notice:</strong> We use owner and contact details, business/location information, PAN/GST and payout details you provide to verify and administer your partner account, attribute referrals, calculate payouts, prevent misuse and meet legal requirements. Relevant information may be accessed by SafeWork staff and providers supporting those purposes. For access, correction, erasure or consent requests, use our <Link className="underline" to="/privacy/request">privacy request page</Link> or read the <Link className="underline" to="/privacy">Privacy Notice</Link>.
+        </div>
+        <label className="flex items-start gap-2 rounded-md border p-3 text-sm">
+          <input type="checkbox" className="mt-0.5" checked={privacyNoticeAccepted} onChange={(event) => setPrivacyNoticeAccepted(event.target.checked)} />
+          <span>I have read and understood the Partner data notice and Privacy Notice.</span>
+        </label>
         {lockedTypeCode && portal && PortalIcon ? (
           <div className="flex items-center gap-2.5 rounded-xl border border-border/60 bg-muted/40 px-3 py-2.5">
             <div className={cn("rounded-lg p-1.5", portal.accentClass)}>
