@@ -51,4 +51,4 @@
 - [x] Add and deploy new-account welcome emails and an admin notification per signup, preserving OTP/journey flows; recipient rules passed tests, live preflight returned 200, unauthorized sends returned 401, and helpers remain service-only.
 - [ ] Confirm both onboarding emails arrive after a real new signup. Blocked: no new account has registered since activation; inbox receipt cannot be verified without a new signup and recipient confirmation.
 
-- [ ] Create new eMitra login (waiting on mobile + centre name from user)
+- [x] Created Test Center eMitra test login
