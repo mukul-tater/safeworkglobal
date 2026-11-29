@@ -121,7 +121,13 @@ export default function EmployerAuthEntry({ embedded = false }: { embedded?: boo
     e.preventDefault();
     setError('');
     setLoading(true);
-    const result = await login(email.trim(), password);
+    const authEmail = await resolveWorkerAuthEmail(method === 'mobile' ? mobile : email);
+    if (!authEmail) {
+      setError('We couldn’t find your sign-in email. Please try again.');
+      setLoading(false);
+      return;
+    }
+    const result = await login(authEmail, password);
     if (!result.success) {
       setError(result.error || 'Login failed');
       setLoading(false);

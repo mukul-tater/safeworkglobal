@@ -1,4 +1,5 @@
 # Project Architecture Rules
+- Preview mobile sign-in uses portal-specific dev accounts only when they exist, otherwise normal account lookup and server-side email resolution apply, so real partner accounts remain usable in preview.
 - KYC submission notifications originate from committed worker-profile status transitions, independently of journey stage changes, so awaiting admin review still triggers email without approving identity.
 - Admin job applicant groups share a validated configuration field saved by the existing admin job RPCs; unspecified jobs remain unset and application eligibility is unchanged.
 - Search brand metadata is centralized in the SEO constants with matching crawlable homepage WebSite data, so page titles and search site-name signals stay consistent.
