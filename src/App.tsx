@@ -148,6 +148,12 @@ function EmitraDashboardEntry() {
   );
 }
 
+/** `/emitra` has no page of its own; send them to the eMitra dashboard, keeping any 1StopAksh launch query. */
+function EmitraIndexRedirect() {
+  const { search, hash } = useLocation();
+  return <Navigate to={`/emitra/dashboard${search}${hash}`} replace />;
+}
+
 /** Shown briefly while a page's code downloads on first visit. */
 function RouteFallback() {
   return (
@@ -248,6 +254,7 @@ function AppShell() {
           <Route path="/akshLogin/*" element={<AkshLoginPage />} />
 
           {/* E-Mitra partner — canonical register/login; legacy URLs redirect */}
+          <Route path="/emitra" element={<EmitraIndexRedirect />} />
           <Route path="/emitra/register" element={<EmitraOnboardingPage />} />
           <Route path="/emitra/register-legacy" element={<Navigate to="/emitra/register" replace />} />
           <Route path="/emitra/login" element={<EmitraLoginPage />} />
