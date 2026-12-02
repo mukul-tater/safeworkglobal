@@ -37,3 +37,5 @@ project_id = "etpiadoqryvtlpmiuxia"
     verify_jwt = false
   [functions.worker-portal]
     verify_jwt = false
+  [functions.lsp-sso]
+    verify_jwt = false

@@ -127,9 +127,26 @@ const InterviewerQueuePage = lazy(() => import("./modules/interviewer/pages/Inte
 const AdminLsps = lazy(() => import("./pages/admin/AdminLsps"));
 const AdminLspDeveloperDocs = lazy(() => import("./pages/admin/AdminLspDeveloperDocs"));
 const AdminLspWeeklyReport = lazy(() => import("./pages/admin/AdminLspWeeklyReport"));
+const AdminLspPortal = lazy(() => import("./pages/admin/AdminLspPortal"));
 const LspEntryPage = lazy(() => import("./modules/lsp/pages/LspEntryPage"));
 const LspVerifyPage = lazy(() => import("./modules/lsp/pages/LspVerifyPage"));
 const LspDeniedPage = lazy(() => import("./modules/lsp/pages/LspDeniedPage"));
+const LspPortalLoginPage = lazy(() => import("./modules/lsp/pages/LspPortalLoginPage"));
+const LspPortalDashboardPage = lazy(() => import("./modules/lsp/pages/LspPortalDashboardPage"));
+const LspSsoStartPage = lazy(() => import("./modules/lsp/pages/LspSsoStartPage"));
+const LspSsoCallbackPage = lazy(() => import("./modules/lsp/pages/LspSsoCallbackPage"));
+const AkshLoginPage = lazy(() => import("./modules/lsp/pages/AkshLoginPage"));
+
+/** 1StopAksh redirects operators to /emitra/dashboard?encData=…; sign them in before the partner guard runs. */
+function EmitraDashboardEntry() {
+  const { search } = useLocation();
+  if (/[?&]encData=/i.test(search)) return <AkshLoginPage />;
+  return (
+    <EmitraRoute>
+      <EmitraDashboardPage />
+    </EmitraRoute>
+  );
+}
 
 /** Shown briefly while a page's code downloads on first visit. */
 function RouteFallback() {
@@ -220,14 +237,15 @@ function AppShell() {
           {/* Legacy Supabase worker portal */}
           {legacyWorkerRoutes}
 
-          {!USERS_ONLY_LAUNCH && (
-          <>
           {/* LSP (Rajasthan) trusted entry → E-Mitra */}
           <Route path="/lsp/entry" element={<LspEntryPage />} />
           <Route path="/lsp/verify" element={<LspVerifyPage />} />
           <Route path="/lsp/denied" element={<LspDeniedPage />} />
-          </>
-          )}
+          <Route path="/lsp/portal/login" element={<LspPortalLoginPage />} />
+          <Route path="/lsp/portal" element={<LspPortalDashboardPage />} />
+          <Route path="/lsp/sso/login" element={<LspSsoStartPage />} />
+          <Route path="/lsp/sso/callback" element={<LspSsoCallbackPage />} />
+          <Route path="/akshLogin/*" element={<AkshLoginPage />} />
 
           {/* E-Mitra partner — canonical register/login; legacy URLs redirect */}
           <Route path="/emitra/register" element={<EmitraOnboardingPage />} />
@@ -248,11 +266,7 @@ function AppShell() {
           />
           <Route
             path="/emitra/dashboard"
-            element={
-              <EmitraRoute>
-                <EmitraDashboardPage />
-              </EmitraRoute>
-            }
+            element={<EmitraDashboardEntry />}
           />
           <Route
             path="/emitra/workers"
@@ -490,6 +504,7 @@ function AppShell() {
           <Route path="/admin/lsps" element={<AdminRoute><AdminLsps /></AdminRoute>} />
           <Route path="/admin/lsp-docs" element={<AdminRoute><AdminLspDeveloperDocs /></AdminRoute>} />
           <Route path="/admin/lsp-weekly-report" element={<AdminRoute><AdminLspWeeklyReport /></AdminRoute>} />
+          <Route path="/admin/lsp-portal" element={<AdminRoute><AdminLspPortal /></AdminRoute>} />
           <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
 
           <Route path="*" element={<NotFound />} />

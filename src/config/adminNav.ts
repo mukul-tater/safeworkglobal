@@ -35,6 +35,7 @@ export const adminNavGroups: NavGroup[] = [
     defaultOpen: true,
     items: [
       { path: "/admin/lsps", icon: Network, label: "Rajasthan LSPs" },
+      { path: "/admin/lsp-portal", icon: Wallet, label: "LSP portal & payouts" },
       { path: "/admin/lsp-docs", icon: BookOpen, label: "LSP Developer Guide" },
       { path: "/admin/lsp-weekly-report", icon: BarChartBig, label: "LSP weekly report" },
     ],
