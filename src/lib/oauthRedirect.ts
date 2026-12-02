@@ -130,12 +130,10 @@ export function resolvePostOAuthPath(path: string | null, pendingRole?: string |
     const pathname = (path || '').split('?')[0];
     if (
       pathname.startsWith('/employer') ||
-      pathname.startsWith('/interviewer') ||
-      pathname.startsWith('/lsp')
+      pathname.startsWith('/interviewer')
     ) {
       if (pathname.startsWith('/employer')) return COMING_SOON_PATHS.employer;
-      if (pathname.startsWith('/interviewer')) return COMING_SOON_PATHS.interviewer;
-      return COMING_SOON_PATHS.partner;
+      return COMING_SOON_PATHS.interviewer;
     }
   }
   if (path && isSafePath(path) && !isLoginFormPath(path) && path !== '/') return path;
