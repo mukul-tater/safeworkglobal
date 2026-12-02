@@ -40,6 +40,7 @@ const ContactUs = lazy(() => import("./pages/ContactUs"));
 const Payments = lazy(() => import("./pages/Payments"));
 const PaymentComplete = lazy(() => import("./pages/PaymentComplete"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const PrivacyRequest = lazy(() => import("./pages/PrivacyRequest"));
 const TermsOfService = lazy(() => import("./pages/TermsOfService"));
 const PartnerOnboarding = lazy(() => import("./pages/partner/PartnerOnboarding"));
 const PartnerRegister = lazy(() => import("./modules/partner/pages/PartnerRegister"));
@@ -93,6 +94,7 @@ const ComplianceCheck = lazy(() => import("./pages/admin/ComplianceCheck"));
 const Reports = lazy(() => import("./pages/admin/Reports"));
 const DisputeResolution = lazy(() => import("./pages/admin/DisputeResolution"));
 const ContactSubmissions = lazy(() => import("./pages/admin/ContactSubmissions"));
+const AdminPrivacyRequests = lazy(() => import("./pages/admin/AdminPrivacyRequests"));
 const AdminPartnerRewards = lazy(() => import("./pages/admin/AdminPartnerRewards"));
 const AdminPaymentSettings = lazy(() => import("./pages/admin/AdminPaymentSettings"));
 const AdminJourneyRules = lazy(() => import("./pages/admin/AdminJourneyRules"));
@@ -219,6 +221,7 @@ function AppShell() {
           <Route path="/payments" element={<Payments />} />
           <Route path="/payments/complete" element={<PaymentComplete />} />
           <Route path="/privacy" element={<PrivacyPolicy />} />
+          <Route path="/privacy/request" element={<PrivacyRequest />} />
           <Route path="/terms" element={<TermsOfService />} />
           <Route path="/benefits-for-employers" element={<BenefitsForEmployers />} />
           <Route path="/auth" element={<Auth />} />
@@ -502,6 +505,7 @@ function AppShell() {
           <Route path="/admin/reports" element={<AdminRoute><Reports /></AdminRoute>} />
           <Route path="/admin/disputes" element={<AdminRoute><DisputeResolution /></AdminRoute>} />
           <Route path="/admin/contact-submissions" element={<AdminRoute><ContactSubmissions /></AdminRoute>} />
+          <Route path="/admin/privacy-requests" element={<AdminRoute><AdminPrivacyRequests /></AdminRoute>} />
           <Route path="/admin/partner-rewards" element={<AdminRoute><AdminPartnerRewards /></AdminRoute>} />
           <Route path="/admin/partner-payouts" element={<AdminRoute><AdminPartnerPayouts /></AdminRoute>} />
           <Route path="/admin/partner-tickets" element={<AdminRoute><AdminPartnerTickets /></AdminRoute>} />

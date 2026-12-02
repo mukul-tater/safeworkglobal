@@ -49,6 +49,9 @@ export const emitraV2BasicSchema = z.object({
 
 /** Step 2 — Identity, uploads, partner declaration */
 export const emitraV2DocumentsSchema = z.object({
+  accepted_privacy: z.literal(true, {
+    errorMap: () => ({ message: 'Please review and accept the Partner data notice' }),
+  }),
   aadhaar_number: z
     .string()
     .trim()

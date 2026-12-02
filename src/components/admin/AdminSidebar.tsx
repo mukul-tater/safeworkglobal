@@ -16,6 +16,7 @@ export default function AdminSidebar() {
     { path: "/admin/users", icon: Users, label: "User Management" },
     { path: "/admin/job-verification", icon: CheckCircle, label: "Job Verification" },
     { path: "/admin/id-verification", icon: CreditCard, label: "ID Verification" },
+    { path: "/admin/privacy-requests", icon: Shield, label: "Privacy Requests" },
     { path: "/admin/ecr-management", icon: Plane, label: "ECR Management" },
     { path: "/admin/compliance", icon: Shield, label: "Compliance Check" },
     { path: "/admin/reports", icon: BarChart3, label: "Reports & Analytics" },

@@ -262,8 +262,22 @@ export default function AdminJourneyOps() {
           const jobIds = list.map((r) => r.journey_job_id).filter((id): id is string => Boolean(id));
           if (jobIds.length) {
             const fees = await getServiceChargesForJobs(jobIds);
+            const { data: applications } = await supabase
+              .from('job_applications')
+              .select('worker_id, job_id, applied_service_charge')
+              .in('worker_id', ids)
+              .in('job_id', jobIds);
+            const appliedFees = new Map(
+              (applications || []).map((application) => [
+                `${application.worker_id}:${application.job_id}`,
+                application.applied_service_charge,
+              ]),
+            );
             list.forEach((r) => {
-              r.service_charge = r.journey_job_id ? fees.get(r.journey_job_id) ?? 0 : 0;
+              const appliedFee = r.journey_job_id
+                ? appliedFees.get(`${r.user_id}:${r.journey_job_id}`)
+                : null;
+              r.service_charge = appliedFee ?? (r.journey_job_id ? fees.get(r.journey_job_id) ?? 0 : 0);
             });
           }
         }

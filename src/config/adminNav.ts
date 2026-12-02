@@ -77,6 +77,7 @@ export const adminNavGroups: NavGroup[] = [
     items: [
       { path: "/admin/quiz-cms", icon: BookOpen, label: "Quiz CMS (Test 1)" },
       { path: "/admin/id-verification", icon: CreditCard, label: "ID Verification" },
+      { path: "/admin/privacy-requests", icon: Shield, label: "Privacy Requests" },
       { path: "/admin/ecr-management", icon: Plane, label: "ECR" },
     ],
   },

@@ -30,7 +30,7 @@ const OPTIONS = [
     to: '/partner/iti/login',
     accent: 'bg-teal-500/10 text-teal-700 dark:text-teal-400',
     Icon: GraduationCap,
-    enabled: false,
+    enabled: true,
   },
   {
     code: 'SRN',
@@ -39,7 +39,7 @@ const OPTIONS = [
     to: '/partner/srn/login',
     accent: 'bg-sky-500/10 text-sky-700 dark:text-sky-400',
     Icon: HeartPulse,
-    enabled: false,
+    enabled: true,
   },
   {
     code: 'CONSULTANT',
@@ -48,7 +48,7 @@ const OPTIONS = [
     to: '/partner/consultant/login',
     accent: 'bg-rose-500/10 text-rose-700 dark:text-rose-400',
     Icon: UsersRound,
-    enabled: false,
+    enabled: true,
   },
   {
     code: 'EMPLOYER',

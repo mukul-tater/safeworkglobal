@@ -678,12 +678,12 @@ export type Database = {
           currency: string
           id: string
           paid_at: string | null
-          payer_email: string | null
           passport_number: string | null
+          payer_email: string | null
           provider: string
-          registered_mobile: string | null
           razorpay_payment_id: string | null
           razorpay_payment_link_id: string | null
+          registered_mobile: string | null
           short_url: string | null
           status: string
           user_id: string
@@ -694,12 +694,12 @@ export type Database = {
           currency?: string
           id?: string
           paid_at?: string | null
-          payer_email?: string | null
           passport_number?: string | null
+          payer_email?: string | null
           provider?: string
-          registered_mobile?: string | null
           razorpay_payment_id?: string | null
           razorpay_payment_link_id?: string | null
+          registered_mobile?: string | null
           short_url?: string | null
           status?: string
           user_id: string
@@ -710,12 +710,12 @@ export type Database = {
           currency?: string
           id?: string
           paid_at?: string | null
-          payer_email?: string | null
           passport_number?: string | null
+          payer_email?: string | null
           provider?: string
-          registered_mobile?: string | null
           razorpay_payment_id?: string | null
           razorpay_payment_link_id?: string | null
+          registered_mobile?: string | null
           short_url?: string | null
           status?: string
           user_id?: string
@@ -1455,6 +1455,7 @@ export type Database = {
       job_applications: {
         Row: {
           applied_at: string | null
+          applied_service_charge: number | null
           cover_letter: string | null
           employer_id: string | null
           id: string
@@ -1467,6 +1468,7 @@ export type Database = {
         }
         Insert: {
           applied_at?: string | null
+          applied_service_charge?: number | null
           cover_letter?: string | null
           employer_id?: string | null
           id?: string
@@ -1479,6 +1481,7 @@ export type Database = {
         }
         Update: {
           applied_at?: string | null
+          applied_service_charge?: number | null
           cover_letter?: string | null
           employer_id?: string | null
           id?: string
@@ -1813,7 +1816,6 @@ export type Database = {
           age_max: number | null
           age_min: number | null
           applicant_type: string | null
-          journey_requirements: Json
           benefits: string | null
           benefits_hi: string | null
           canonical_url: string | null
@@ -1834,6 +1836,7 @@ export type Database = {
           id: string
           indexable: boolean
           job_type: string
+          journey_requirements: Json
           local_salary_currency: string | null
           local_salary_max: number | null
           local_salary_min: number | null
@@ -1871,7 +1874,6 @@ export type Database = {
           age_max?: number | null
           age_min?: number | null
           applicant_type?: string | null
-          journey_requirements?: Json
           benefits?: string | null
           benefits_hi?: string | null
           canonical_url?: string | null
@@ -1892,6 +1894,7 @@ export type Database = {
           id?: string
           indexable?: boolean
           job_type: string
+          journey_requirements?: Json
           local_salary_currency?: string | null
           local_salary_max?: number | null
           local_salary_min?: number | null
@@ -1929,7 +1932,6 @@ export type Database = {
           age_max?: number | null
           age_min?: number | null
           applicant_type?: string | null
-          journey_requirements?: Json
           benefits?: string | null
           benefits_hi?: string | null
           canonical_url?: string | null
@@ -1950,6 +1952,7 @@ export type Database = {
           id?: string
           indexable?: boolean
           job_type?: string
+          journey_requirements?: Json
           local_salary_currency?: string | null
           local_salary_max?: number | null
           local_salary_min?: number | null
@@ -2852,6 +2855,8 @@ export type Database = {
           pan_card_url: string | null
           pan_number: string | null
           partner_code: string | null
+          partner_privacy_notice_accepted_at: string | null
+          partner_privacy_notice_version: string | null
           pincode: string | null
           regions_covered: string[] | null
           rejection_reason: string | null
@@ -2929,6 +2934,8 @@ export type Database = {
           pan_card_url?: string | null
           pan_number?: string | null
           partner_code?: string | null
+          partner_privacy_notice_accepted_at?: string | null
+          partner_privacy_notice_version?: string | null
           pincode?: string | null
           regions_covered?: string[] | null
           rejection_reason?: string | null
@@ -3006,6 +3013,8 @@ export type Database = {
           pan_card_url?: string | null
           pan_number?: string | null
           partner_code?: string | null
+          partner_privacy_notice_accepted_at?: string | null
+          partner_privacy_notice_version?: string | null
           pincode?: string | null
           regions_covered?: string[] | null
           rejection_reason?: string | null
@@ -3061,6 +3070,8 @@ export type Database = {
           owner_name: string | null
           pan: string | null
           partner_id: string
+          partner_privacy_notice_accepted_at: string | null
+          partner_privacy_notice_version: string | null
           pincode: string | null
           updated_at: string
           upi: string | null
@@ -3079,6 +3090,8 @@ export type Database = {
           owner_name?: string | null
           pan?: string | null
           partner_id: string
+          partner_privacy_notice_accepted_at?: string | null
+          partner_privacy_notice_version?: string | null
           pincode?: string | null
           updated_at?: string
           upi?: string | null
@@ -3097,6 +3110,8 @@ export type Database = {
           owner_name?: string | null
           pan?: string | null
           partner_id?: string
+          partner_privacy_notice_accepted_at?: string | null
+          partner_privacy_notice_version?: string | null
           pincode?: string | null
           updated_at?: string
           upi?: string | null
@@ -3791,6 +3806,45 @@ export type Database = {
           uae_delivery_service_charge_inr?: number
           uae_service_charge_inr?: number
           ukraine_service_charge_inr?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      privacy_requests: {
+        Row: {
+          assigned_to: string | null
+          closed_at: string | null
+          created_at: string
+          details: string
+          id: string
+          request_type: string
+          requester_id: string | null
+          response_summary: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          assigned_to?: string | null
+          closed_at?: string | null
+          created_at?: string
+          details?: string
+          id?: string
+          request_type: string
+          requester_id?: string | null
+          response_summary?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_to?: string | null
+          closed_at?: string | null
+          created_at?: string
+          details?: string
+          id?: string
+          request_type?: string
+          requester_id?: string | null
+          response_summary?: string | null
+          status?: string
           updated_at?: string
         }
         Relationships: []
@@ -5785,6 +5839,8 @@ export type Database = {
           has_visa: boolean | null
           id: string
           kyc_consent_at: string | null
+          kyc_consent_notice_version: string | null
+          kyc_consent_recorded_by: string | null
           kyc_status: string
           kyc_submitted_at: string | null
           languages: string[] | null
@@ -5812,6 +5868,9 @@ export type Database = {
           user_id: string
           visa_countries: string[] | null
           work_preference: string | null
+          worker_profile_notice_accepted_at: string | null
+          worker_profile_notice_recorded_by: string | null
+          worker_profile_notice_version: string | null
           years_of_experience: number | null
         }
         Insert: {
@@ -5837,6 +5896,8 @@ export type Database = {
           has_visa?: boolean | null
           id?: string
           kyc_consent_at?: string | null
+          kyc_consent_notice_version?: string | null
+          kyc_consent_recorded_by?: string | null
           kyc_status?: string
           kyc_submitted_at?: string | null
           languages?: string[] | null
@@ -5864,6 +5925,9 @@ export type Database = {
           user_id: string
           visa_countries?: string[] | null
           work_preference?: string | null
+          worker_profile_notice_accepted_at?: string | null
+          worker_profile_notice_recorded_by?: string | null
+          worker_profile_notice_version?: string | null
           years_of_experience?: number | null
         }
         Update: {
@@ -5889,6 +5953,8 @@ export type Database = {
           has_visa?: boolean | null
           id?: string
           kyc_consent_at?: string | null
+          kyc_consent_notice_version?: string | null
+          kyc_consent_recorded_by?: string | null
           kyc_status?: string
           kyc_submitted_at?: string | null
           languages?: string[] | null
@@ -5916,6 +5982,9 @@ export type Database = {
           user_id?: string
           visa_countries?: string[] | null
           work_preference?: string | null
+          worker_profile_notice_accepted_at?: string | null
+          worker_profile_notice_recorded_by?: string | null
+          worker_profile_notice_version?: string | null
           years_of_experience?: number | null
         }
         Relationships: [

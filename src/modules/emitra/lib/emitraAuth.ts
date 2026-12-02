@@ -1,6 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
-import { devPortalAuthEmail, isDevSharedMobileEnabled } from '@/lib/devSharedMobile';
-import { displayableEmail, partnerAuthEmailFromMobile } from '@/lib/workerAuthEmail';
+import { devPortalAccountExists, devPortalAuthEmail, isDevSharedMobileEnabled } from '@/lib/devSharedMobile';
+import { partnerAuthEmailFromMobile } from '@/lib/workerAuthEmail';
 import { getPartnerProfile, isPartnerOperational } from '../services/emitraService';
 
 async function hasPartnerRole(userId: string): Promise<boolean> {
@@ -27,15 +27,16 @@ export async function resolveEmitraAuthEmail(identifier: string): Promise<string
   const digits = raw.replace(/\D/g, '');
   if (!/^[6-9]\d{9}$/.test(digits)) return null;
 
-  if (isDevSharedMobileEnabled()) return devPortalAuthEmail('emitra', digits);
+  if (isDevSharedMobileEnabled() && await devPortalAccountExists('emitra', digits)) {
+    return devPortalAuthEmail('emitra', digits);
+  }
 
-  const { data: prof } = await supabase
-    .from('profiles')
-    .select('email')
-    .eq('phone', digits)
-    .maybeSingle();
+  const { data, error } = await supabase.rpc('resolve_worker_auth_email', {
+    p_identifier: digits,
+  });
 
-  return displayableEmail(prof?.email) || partnerAuthEmailFromMobile(digits);
+  if (error) return null;
+  return typeof data === 'string' && data ? data : partnerAuthEmailFromMobile(digits);
 }
 
 export async function ensureEmitraPartnerAccess(): Promise<

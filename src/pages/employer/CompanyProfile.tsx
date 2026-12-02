@@ -140,6 +140,9 @@ export default function CompanyProfile() {
         </div>
 
         <div className="max-w-3xl space-y-6">
+          <div className="rounded-md border bg-muted/30 p-3 text-xs leading-relaxed">
+            <strong>Employer data notice:</strong> We use your company name, registration, industry, size, website and contact profile to administer and verify the employer account, publish jobs and manage hiring. Candidate information is made available for applications to your jobs under the relevant employer access controls. You may submit privacy requests at <a href="/privacy/request" className="underline">our request page</a> and read the <a href="/privacy" className="underline">Privacy Notice</a>.
+          </div>
           <Card className="p-6">
             <div className="flex items-start justify-between mb-2">
               <div>

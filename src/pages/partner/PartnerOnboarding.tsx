@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Card } from "@/components/ui/card";
@@ -161,6 +161,8 @@ export default function PartnerOnboarding() {
     try {
       await persist({
         ...data,
+        partner_privacy_notice_version: "partner-privacy-notice-2026-11-29-v1",
+        partner_privacy_notice_accepted_at: new Date().toISOString(),
         status: "under_review",
         submitted_at: new Date().toISOString(),
         current_step: STEPS.length,
@@ -441,9 +443,13 @@ function DeclarationsStep({ data, update, errors, skippedOptional }: StepProps &
         <p><span className="text-muted-foreground">Services:</span> {(data.services_offered || []).join(", ") || "—"}</p>
       </div>
 
+      <div className="rounded-md border bg-muted/30 p-3 text-xs leading-relaxed">
+        <strong>Partner data notice:</strong> We use owner/contact details, centre and location information, government ID and business documents, declarations and (if provided) bank details to verify and administer your partner account, attribute referrals, calculate payouts, prevent misuse and meet legal requirements. Relevant details may be accessed by SafeWork staff and service providers supporting those tasks. You can make privacy requests by emailing <a className="underline" href="mailto:mukultater@safeworkglobal.com?subject=Privacy%20request">mukultater@safeworkglobal.com</a>. Read the <Link to="/privacy" className="underline">Privacy Notice</Link>.
+      </div>
+
       {[
         { key: "accepted_terms", label: "I have read and accept the SafeWork Partner Terms.", err: errors.accepted_terms },
-        { key: "accepted_privacy", label: "I have read and accept the Privacy Policy.", err: errors.accepted_privacy },
+        { key: "accepted_privacy", label: "I have read and understood the Privacy Notice.", err: errors.accepted_privacy },
         { key: "confirmed_accuracy", label: "I confirm that all information provided is true and accurate.", err: errors.confirmed_accuracy },
       ].map(item => (
         <div key={item.key}>

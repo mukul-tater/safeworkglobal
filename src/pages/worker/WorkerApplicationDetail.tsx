@@ -34,6 +34,7 @@ interface ApplicationData {
   applied_at: string;
   updated_at: string;
   notes: string | null;
+  applied_service_charge: number | null;
 }
 
 interface JobData {
@@ -229,7 +230,7 @@ export default function WorkerApplicationDetail() {
                     </span>
                   </div>
                   <div className="col-span-2">
-                    <JobServiceFee amount={getPublicJobServiceCharge(job.title, job.description, job.service_charge, job.country)} showWhenCharged />
+                    <JobServiceFee amount={application.applied_service_charge ?? getPublicJobServiceCharge(job.title, job.description, job.service_charge, job.country)} showWhenCharged />
                   </div>
                 </div>
                 

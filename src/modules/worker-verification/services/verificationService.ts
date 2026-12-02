@@ -62,8 +62,23 @@ export async function getOrCreateVerification(userId: string): Promise<WorkerVer
   return created as WorkerVerification;
 }
 
-export async function getServiceChargeForJob(jobId: string | null | undefined): Promise<number> {
+export async function getServiceChargeForJob(
+  jobId: string | null | undefined,
+  workerId?: string | null,
+): Promise<number> {
   if (!jobId) return 0;
+  if (workerId) {
+    const { data: application, error: applicationError } = await supabase
+      .from('job_applications')
+      .select('applied_service_charge')
+      .eq('worker_id', workerId)
+      .eq('job_id', jobId)
+      .maybeSingle();
+    if (applicationError) throw new Error(applicationError.message);
+    if (application?.applied_service_charge != null) {
+      return resolveServiceChargeInr(application.applied_service_charge);
+    }
+  }
   const { data, error } = await supabase
     .from('jobs')
     .select('service_charge')
@@ -140,6 +155,7 @@ export async function saveEssentials(
     education_level: string;
     tenth_pass: boolean;
     languages: string[];
+    consentRecordedBy?: string | null;
   },
 ): Promise<WorkerVerification> {
   const email = input.email.trim().toLowerCase();
@@ -160,6 +176,9 @@ export async function saveEssentials(
     ecr_status: ecr.ecr_status,
     gender: input.gender,
     languages: input.languages,
+    worker_profile_notice_version: 'worker-profile-notice-2026-11-29-v1',
+    worker_profile_notice_accepted_at: new Date().toISOString(),
+    worker_profile_notice_recorded_by: input.consentRecordedBy || null,
   };
 
   // Partners cannot INSERT a new worker_profiles row (RLS requires an already
@@ -594,6 +613,7 @@ export async function completeIdentityKyc(
     passportExpiry?: string | null;
     requirePanAndPassport?: boolean;
     nextStageIfCurrentIdentity?: boolean;
+    consentRecordedBy?: string | null;
   },
 ): Promise<WorkerVerification> {
   const row = await getOrCreateVerification(userId);
@@ -637,6 +657,8 @@ export async function completeIdentityKyc(
     has_passport: passport.hasPassport,
     kyc_status: alreadyVerified ? 'verified' : 'submitted',
     kyc_consent_at: now,
+    kyc_consent_notice_version: 'kyc-privacy-notice-2026-11-29-v1',
+    kyc_consent_recorded_by: opts.consentRecordedBy || null,
     kyc_submitted_at: now,
   };
 

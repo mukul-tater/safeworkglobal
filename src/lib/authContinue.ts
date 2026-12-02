@@ -22,7 +22,7 @@ export async function continueAuth(
 
   if (isDevSharedMobileEnabled() && input.devPortal && mobile && !email) {
     const exists = await devPortalAccountExists(input.devPortal, mobile);
-    return { ok: true, exists, nextStep: exists ? 'LOGIN' : 'SIGNUP' };
+    if (exists) return { ok: true, exists: true, nextStep: 'LOGIN' };
   }
 
   const { data, error } = await supabase.rpc('auth_continue', {

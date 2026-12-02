@@ -169,6 +169,10 @@ export default function EmployerProfile() {
           <AutoSaveStatus status={autoSaveStatus} />
         </div>
 
+        <div className="mb-6 max-w-3xl rounded-md border bg-muted/30 p-3 text-xs leading-relaxed">
+          <strong>Employer contact data notice:</strong> We use your name, phone, email, profile photo and contact details to secure and administer your account, communicate about hiring and provide support. You may submit privacy requests at <a href="/privacy/request" className="underline">our request page</a> and read the <a href="/privacy" className="underline">Privacy Notice</a>.
+        </div>
+
         <form onSubmit={handleSubmit(onSubmit)} className="max-w-3xl space-y-6">
           {/* Avatar Section */}
           <Card className="p-6">

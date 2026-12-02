@@ -33,6 +33,7 @@ interface Application {
   cover_letter: string | null;
   applied_at: string;
   updated_at: string;
+  applied_service_charge: number | null;
   job: JobData | null;
 }
 
@@ -157,7 +158,7 @@ export default function WorkerApplications() {
                               />
                               </span>
                             )}
-                            <JobServiceFee amount={getPublicJobServiceCharge(app.job.title, '', app.job.service_charge, app.job.country)} />
+                            <JobServiceFee amount={app.applied_service_charge ?? getPublicJobServiceCharge(app.job.title, '', app.job.service_charge, app.job.country)} />
                           </>
                         )}
                       </div>

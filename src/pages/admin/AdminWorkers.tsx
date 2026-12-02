@@ -90,15 +90,16 @@ interface JobEmbed {
   title?: string | null;
   country?: string | null;
   service_charge?: number | null;
+  applied_service_charge?: number | null;
 }
 
-function jobInfoFromEmbed(jobs: JobEmbed | JobEmbed[] | null): { title: string; country: string | null; serviceCharge: number | null } {
+function jobInfoFromEmbed(jobs: JobEmbed | JobEmbed[] | null, appliedServiceCharge?: number | null): { title: string; country: string | null; serviceCharge: number | null } {
   if (!jobs) return { title: "Untitled job", country: null, serviceCharge: null };
   const row = Array.isArray(jobs) ? jobs[0] : jobs;
   return {
     title: row?.title || "Untitled job",
     country: row?.country || null,
-    serviceCharge: row?.service_charge ?? null,
+    serviceCharge: appliedServiceCharge ?? row?.applied_service_charge ?? row?.service_charge ?? null,
   };
 }
 
@@ -288,7 +289,7 @@ export default function AdminWorkers() {
       const [appsRes, logRes] = await Promise.all([
         supabase
           .from("job_applications")
-          .select("id, status, applied_at, jobs(title, country, service_charge)")
+          .select("id, status, applied_at, applied_service_charge, jobs(title, country, service_charge)")
           .eq("worker_id", workerId)
           .order("applied_at", { ascending: false }),
         (supabase as any)
@@ -306,7 +307,7 @@ export default function AdminWorkers() {
         setApplicationsError("Could not load applications");
       } else {
         const appRows = (appsRes.data || []).map((row) => {
-          const info = jobInfoFromEmbed(row.jobs as JobEmbed | JobEmbed[] | null);
+          const info = jobInfoFromEmbed(row.jobs as JobEmbed | JobEmbed[] | null, row.applied_service_charge);
           return {
             id: row.id,
             status: row.status,
@@ -380,7 +381,7 @@ export default function AdminWorkers() {
         supabase.from("worker_profiles").select("*").in("user_id", workerIds),
         supabase
           .from("job_applications")
-          .select("worker_id, applied_at, jobs(title, country, service_charge)")
+          .select("worker_id, applied_at, applied_service_charge, jobs(title, country, service_charge)")
           .in("worker_id", workerIds)
           .order("applied_at", { ascending: false }),
       ]);
@@ -390,7 +391,7 @@ export default function AdminWorkers() {
       (applications || []).forEach((a: any) => {
         appCounts[a.worker_id] = (appCounts[a.worker_id] || 0) + 1;
         if (!primaryApps[a.worker_id]) {
-          const info = jobInfoFromEmbed(a.jobs);
+          const info = jobInfoFromEmbed(a.jobs, a.applied_service_charge);
           primaryApps[a.worker_id] = {
             title: info.title,
             country: info.country,
