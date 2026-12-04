@@ -2194,6 +2194,52 @@ export type Database = {
           },
         ]
       }
+      lsp_launch_nonces: {
+        Row: {
+          claimed_user_id: string | null
+          created_at: string
+          emitra_id: string | null
+          expires_at: string
+          id: string
+          lsp_id: string
+          nonce: string
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_user_id?: string | null
+          created_at?: string
+          emitra_id?: string | null
+          expires_at: string
+          id?: string
+          lsp_id: string
+          nonce: string
+        }
+        Update: {
+          claimed_user_id?: string | null
+          created_at?: string
+          emitra_id?: string | null
+          expires_at?: string
+          id?: string
+          lsp_id?: string
+          nonce?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lsp_launch_nonces_lsp_id_fkey"
+            columns: ["lsp_id"]
+            isOneToOne: false
+            referencedRelation: "lsp_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lsp_launch_nonces_lsp_id_fkey"
+            columns: ["lsp_id"]
+            isOneToOne: false
+            referencedRelation: "lsp_partners_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lsp_launch_tokens: {
         Row: {
           created_at: string
@@ -7187,6 +7233,19 @@ export type Database = {
           share_token: string
         }[]
       }
+      admin_lsp_weekly_registrations: {
+        Args: { p_from: string; p_lsp_code: string; p_to: string }
+        Returns: {
+          center_name: string
+          district: string
+          emitra_id: string
+          owner_name: string
+          partner_profile_id: string
+          partner_status: string
+          registered_users: number
+          state: string
+        }[]
+      }
       admin_mark_bond_received: {
         Args: { p_user_id: string }
         Returns: undefined
@@ -7519,6 +7578,7 @@ export type Database = {
         Args: { p_emitra_id?: string; p_lsp_id: string }
         Returns: Json
       }
+      bind_partner_to_lsp_launch: { Args: { p_nonce: string }; Returns: Json }
       book_worker_trade_test: {
         Args: { p_appointment_date: string; p_center_id: string }
         Returns: string
