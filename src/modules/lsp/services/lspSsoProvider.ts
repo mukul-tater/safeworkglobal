@@ -35,8 +35,9 @@ export async function completeLspSso(code: string, state: string): Promise<LspSs
   return data as LspSsoIdentity;
 }
 
-export async function completeEncryptedLspLaunch(encData: string, jwtToken: string): Promise<LspSsoIdentity> {
-  const data = await invoke('encrypted_launch', { encData, jwt_token: jwtToken });
+/** Sends the opaque 1StopAksh encData to SafeWork's server, which verifies it with 1StopAksh. */
+export async function completeEncryptedLspLaunch(encData: string): Promise<LspSsoIdentity> {
+  const data = await invoke('encrypted_launch', { encData });
   if (!data?.access_token || !data?.refresh_token || !data?.lsp || !data?.operator) {
     throw new Error(typeof data?.error === 'string' ? data.error : 'sso_failed');
   }

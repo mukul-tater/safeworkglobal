@@ -139,7 +139,7 @@ const LspSsoStartPage = lazy(() => import("./modules/lsp/pages/LspSsoStartPage")
 const LspSsoCallbackPage = lazy(() => import("./modules/lsp/pages/LspSsoCallbackPage"));
 const AkshLoginPage = lazy(() => import("./modules/lsp/pages/AkshLoginPage"));
 
-/** 1StopAksh redirects operators to /emitra/dashboard?encData=…; sign them in before the partner guard runs. */
+/** A 1StopAksh launch carrying encData signs the operator in before the partner guard runs. */
 function EmitraDashboardEntry() {
   const { search } = useLocation();
   if (/[?&]encData=/i.test(search)) return <AkshLoginPage />;
@@ -150,9 +150,13 @@ function EmitraDashboardEntry() {
   );
 }
 
-/** `/emitra` has no page of its own; send them to the eMitra dashboard, keeping any 1StopAksh launch query. */
+/**
+ * `/emitra/` is the 1StopAksh launch URL (`/emitra/?encData=…`): verify it in place.
+ * Without a launch it has no page of its own, so go to the eMitra dashboard.
+ */
 function EmitraIndexRedirect() {
   const { search, hash } = useLocation();
+  if (/[?&]encData=/i.test(search)) return <AkshLoginPage />;
   return <Navigate to={`/emitra/dashboard${search}${hash}`} replace />;
 }
 

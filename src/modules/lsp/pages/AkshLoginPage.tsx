@@ -9,37 +9,27 @@ import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 
 const LAUNCH_ERRORS: Record<string, string> = {
-  sso_encrypted_payload_expired: 'This 1StopAksh sign-in link has expired. Open SafeWork again from 1StopAksh.',
+  sso_verification_failed: 'This 1StopAksh sign-in link has expired or was already used. Open SafeWork again from 1StopAksh.',
   sso_state_expired_or_replayed: 'This 1StopAksh sign-in link was already used. Open SafeWork again from 1StopAksh.',
-  sso_email_missing: '1StopAksh did not share an email address for your account. Please contact 1StopAksh support.',
+  sso_encrypted_payload_invalid: 'This 1StopAksh sign-in link is not valid. Open SafeWork again from 1StopAksh.',
+  sso_contact_missing: '1StopAksh did not share an email address or mobile number for your account. Please contact 1StopAksh support.',
   sso_partner_account_inactive: 'Your SafeWork partner account is inactive. Please contact SafeWork support.',
   sso_existing_account_link_required: 'This email is already used by another SafeWork account. Please contact SafeWork support.',
   sso_partner_link_conflict: 'This account is linked to another partner network. Please contact SafeWork support.',
   sso_not_configured: '1StopAksh sign-in is not available right now. Please try again later.',
+  sso_provider_rejected_client: '1StopAksh sign-in is not available right now. Please try again later.',
   sso_provider_unavailable: 'Could not reach 1StopAksh to verify your sign-in. Please try again.',
 };
 
-/** Reads one query parameter from the raw URL so base64 `+` characters are not turned into spaces. */
-function readRawParam(...names: string[]): string {
-  for (const name of names) {
-    const raw = window.location.search.match(new RegExp(`[?&]${name}=([^&#]*)`, 'i'))?.[1];
-    if (raw) {
-      try { return decodeURIComponent(raw); } catch { return ''; }
-    }
-  }
-  return '';
-}
-
-/** encData from `?encData=` or the legacy `/akshLogin/encData=` path, plus the 1StopAksh launch JWT. */
-function readLaunchParams() {
-  let encData = readRawParam('encData');
-  if (!encData) {
-    const pathValue = window.location.pathname.match(/\/encData=([^/]+)$/i)?.[1] ?? '';
-    try { encData = decodeURIComponent(pathValue); } catch { encData = ''; }
-  }
-  // The parameter name for the JWT is not confirmed yet; accept the likely spellings.
-  const jwtToken = readRawParam('jwt_token', 'jwtToken', 'token', 'jwt');
-  return { encData, jwtToken };
+/**
+ * encData from `?encData=` (or the legacy `/akshLogin/encData=` path), read from the raw URL.
+ * It is Base64URL and must reach 1StopAksh unchanged, so only percent-encoding is undone.
+ */
+function readEncData(): string {
+  const raw = window.location.search.match(/[?&]encData=([^&#]*)/i)?.[1]
+    ?? window.location.pathname.match(/\/encData=([^/]+)$/i)?.[1]
+    ?? '';
+  try { return decodeURIComponent(raw); } catch { return ''; }
 }
 
 export default function AkshLoginPage() {
@@ -51,10 +41,10 @@ export default function AkshLoginPage() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const { encData, jwtToken } = readLaunchParams();
+    const encData = readEncData();
     // Remove the launch payload from browser history before sending it to SafeWork.
     window.history.replaceState({}, document.title, window.location.pathname.replace(/\/encData=.*$/i, ''));
-    if (!encData || !jwtToken) {
+    if (!encData) {
       setMessage('The 1StopAksh sign-in response is missing. Return to the portal and try again.');
       setFailed(true);
       return;
@@ -62,7 +52,7 @@ export default function AkshLoginPage() {
 
     void (async () => {
       try {
-        const data = await completeEncryptedLspLaunch(encData, jwtToken);
+        const data = await completeEncryptedLspLaunch(encData);
         const { error } = await supabase.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
         if (error) throw new Error('session_start_failed');
         const session: LspSession = {
