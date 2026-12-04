@@ -1,5 +1,12 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
+import {
+  AKSH_MAX_ENC_DATA_LENGTH,
+  type AkshOperator,
+  akshErrorForStatus,
+  akshOperatorSubject,
+  parseAkshVerification,
+} from '../_shared/akshLaunch.ts'
 
 type Json = Record<string, unknown>
 type OidcConfig = {
@@ -207,112 +214,68 @@ async function readUserInfo(accessToken: string, config: OidcConfig, idTokenClai
 }
 
 /**
- * 1StopAksh launch contract (agreed 2026-12):
- * - Browser lands on /emitra/dashboard?encData=<opaque>.
- * - The redirect URL also carries a 1StopAksh JWT valid for 5 minutes.
- * - SafeWork POSTs { encData, Key } to 1StopAksh's decryption URL server-to-server,
- *   with that JWT as `Authorization: Bearer`, so 1StopAksh can verify the call.
- * - The decrypted response carries sub (fixed integration ID, AKSH2026SAFE) and
- *   details { name, email (required), mobile/number (optional) }.
+ * 1StopAksh encrypted launch. See ../_shared/akshLaunch.ts for the contract.
+ * SafeWork never decrypts encData; it forwards it unchanged to 1StopAksh's decdata API,
+ * which performs AES-GCM decryption, JWT checks and one-time-use enforcement.
  */
-function asObject(value: unknown): Json | null {
-  if (typeof value === 'string') {
-    try { value = JSON.parse(value) } catch { return null }
-  }
-  return value && typeof value === 'object' && !Array.isArray(value) ? value as Json : null
-}
-
-function readAkshPayload(body: Json): Json {
-  // Accept the payload at the top level or wrapped as { data: ... } / { result: ... }.
-  for (const candidate of [body, asObject(body.data), asObject(body.result), asObject(body.Data)]) {
-    if (candidate && (candidate.sub !== undefined || candidate.details !== undefined || candidate.jwt_token !== undefined)) return candidate
-  }
-  throw new Error('sso_encrypted_payload_invalid')
-}
-
-async function decryptAkshLaunch(encData: string, launchJwt: string): Promise<Json> {
-  if (!encData || encData.length > 24000) throw new Error('sso_encrypted_payload_invalid')
-  const key = env('AKSH_DECRYPT_KEY')
+async function verifyAkshLaunch(encData: string): Promise<AkshOperator> {
+  if (!encData || encData.length > AKSH_MAX_ENC_DATA_LENGTH) throw new Error('sso_encrypted_payload_invalid')
+  const clientKey = env('AKSH_CLIENT_KEY')
   const url = env('AKSH_DECRYPT_URL', 'https://1stopaksh.in/api/safeGlobal/decdata')
-  if (!key) throw new Error('sso_not_configured')
+  if (!clientKey) throw new Error('sso_not_configured')
   if (new URL(url).protocol !== 'https:') throw new Error('sso_provider_configuration_invalid')
   let res: Response
   try {
     res = await fetch(url, {
       method: 'POST',
-      // The launch JWT 1StopAksh put in the redirect URL is returned so they can verify the call.
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${launchJwt}` },
-      body: JSON.stringify({ encData, Key: key }),
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-SafeGlobal-Client-Key': clientKey },
+      body: JSON.stringify({ encData }),
       signal: AbortSignal.timeout(10000),
     })
   } catch {
     throw new Error('sso_provider_unavailable')
   }
-  if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 422) throw new Error('sso_encrypted_payload_invalid')
-  if (!res.ok) throw new Error('sso_provider_unavailable')
-  let body: Json | null
-  try { body = asObject(await res.json()) } catch { body = null }
-  if (!body) throw new Error('sso_encrypted_payload_invalid')
-  return readAkshPayload(body)
-}
-
-/** Reads exp/iat from the launch JWT. The signature is not checked until 1StopAksh shares a verification key. */
-function launchTokenTimes(token: string) {
-  const pieces = token.split('.')
-  if (pieces.length !== 3 || token.length > 8000) throw new Error('sso_encrypted_claims_invalid')
-  let claims: Json
-  try { claims = decodeJwtPart<Json>(pieces[1]) } catch { throw new Error('sso_encrypted_claims_invalid') }
-  const exp = Number(claims.exp)
-  const iat = Number(claims.iat)
-  return { exp, iat: Number.isFinite(iat) ? iat : null }
-}
-
-async function consumeEncryptedLaunch(
-  admin: ReturnType<typeof serviceClient>,
-  encData: string,
-  launchJwt: string,
-) {
-  if (!launchJwt) throw new Error('sso_encrypted_claims_invalid')
-  // The launch JWT is valid for 5 minutes; reject stale launches before calling 1StopAksh.
-  const nowSeconds = Math.floor(Date.now() / 1000)
-  const { exp, iat } = launchTokenTimes(launchJwt)
-  if (!Number.isFinite(exp) || exp <= nowSeconds || exp > nowSeconds + 330 || (iat !== null && (iat > nowSeconds + 60 || exp - iat > 330))) {
-    throw new Error('sso_encrypted_payload_expired')
+  let body: unknown = null
+  try { body = await res.json() } catch { /* non-JSON body handled below */ }
+  if (!res.ok) {
+    const code = akshErrorForStatus(res.status, body)
+    // Our client key was refused: a configuration problem on our side, not the operator's.
+    if (code === 'sso_provider_rejected_client') console.error('lsp_sso_aksh_client_key_rejected')
+    throw new Error(code)
   }
+  return parseAkshVerification(body, env('AKSH_SUB', 'AKSH2026SAFE'))
+}
 
-  const payload = await decryptAkshLaunch(encData, launchJwt)
-  const expectedSub = env('AKSH_SUB', 'AKSH2026SAFE')
+async function consumeEncryptedLaunch(admin: ReturnType<typeof serviceClient>, encData: string) {
   const lspCode = env('LSP_SSO_LSP_CODE', '1STOPAKSH')
-  // name/email/number normally arrive inside `details`; fall back to the top level if they are not nested.
-  const details = asObject(payload.details) ?? payload
-  const email = scalarClaim(details, 'email').toLowerCase()
-  if (scalarClaim(payload, 'sub') !== expectedSub) throw new Error('sso_encrypted_claims_invalid')
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new Error('sso_email_missing')
-
   const { data: lsp, error: lspError } = await admin.from('lsp_partners')
     .select('id,status,code,name,state').eq('code', lspCode).maybeSingle()
   if (lspError || !lsp || lsp.status !== 'active') throw new Error('sso_lsp_unavailable')
 
-  // Each launch token is single use.
+  const operator = await verifyAkshLaunch(encData)
+
+  // 1StopAksh already rejects a reused JWT; also refuse a replayed encData locally.
   await admin.from('lsp_sso_replay_nonces').delete().lt('expires_at', new Date().toISOString())
   const { error: replayError } = await admin.from('lsp_sso_replay_nonces').insert({
     lsp_id: lsp.id,
-    jti_hash: await digestHex(launchJwt),
-    expires_at: new Date(exp * 1000).toISOString(),
+    jti_hash: await digestHex(encData),
+    // The embedded JWT is valid for five minutes; keep the hash a little longer.
+    expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
   })
   if (replayError) throw new Error(replayError.code === '23505' ? 'sso_state_expired_or_replayed' : 'sso_replay_check_failed')
 
-  // sub is a fixed integration ID, so the operator's email is the stable per-user link key.
+  // sub is a fixed integration ID, so the operator's email (or mobile, if no email) is the per-user link key.
   const claims: Json = {
-    sub: email,
-    name: scalarClaim(details, 'name'),
-    email,
-    email_verified: true,
-    phone: scalarClaim(details, 'mobile') || scalarClaim(details, 'number') || scalarClaim(details, 'phone'),
+    sub: akshOperatorSubject(operator),
+    name: operator.name,
+    email: operator.email,
+    email_verified: Boolean(operator.email),
+    phone: operator.mobile,
+    // Not treated as OTP-verified: it never links to an existing account and only pre-fills registration.
     phone_verified: false,
-    emitra_id: scalarClaim(details, 'emitra_id'),
   }
-  const identity = await provisionOrResolveIdentity(admin, lsp.id, expectedSub, claims, 'encrypted_launch_login', false)
+  const issuer = env('AKSH_SUB', 'AKSH2026SAFE')
+  const identity = await provisionOrResolveIdentity(admin, lsp.id, issuer, claims, 'encrypted_launch_login', false)
   if (identity.createdNow) await triggerWelcomeEmail(identity.userId)
   const session = await createSession(admin, identity.authEmail)
   return {
@@ -321,7 +284,7 @@ async function consumeEncryptedLaunch(
     expires_at: session.expires_at,
     user_id: identity.userId,
     lsp: { id: lsp.id, code: lsp.code, name: lsp.name, state: lsp.state },
-    operator: { emitra_id: identity.emitraId, mobile: identity.phone, name: identity.name },
+    operator: { emitra_id: identity.emitraId, mobile: operator.mobile, name: identity.name },
   }
 }
 
@@ -592,7 +555,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   try {
     if (action === 'start') return response(200, await start(admin))
     if (action === 'encrypted_launch') {
-      const result = await consumeEncryptedLaunch(admin, String(payload.encData || ''), String(payload.jwt_token || '').trim())
+      const encData = typeof payload.encData === 'string' ? payload.encData : ''
+      const result = await consumeEncryptedLaunch(admin, encData)
       return response(200, result)
     }
     if (action === 'callback') {
@@ -610,13 +574,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
       'sso_partner_link_conflict', 'sso_partner_account_inactive', 'sso_account_not_partner',
       'sso_lsp_unavailable', 'sso_signing_algorithm_unsupported',
       'sso_encrypted_payload_invalid', 'sso_encrypted_claims_invalid', 'sso_encrypted_payload_expired',
-      'sso_email_missing',
+      'sso_verification_failed', 'sso_contact_missing', 'sso_provider_rejected_client',
     ])
     const publicError = safeErrors.has(reason) ? reason : 'sso_failed'
     await writeSsoLog(admin, false, publicError)
-    const status = publicError === 'sso_not_configured' ? 503
+    const status = publicError === 'sso_not_configured' || publicError === 'sso_provider_rejected_client' ? 503
+      : publicError === 'sso_provider_unavailable' ? 502
       : publicError === 'sso_operator_not_authorized' || publicError === 'sso_partner_account_inactive' ? 403
-        : publicError.includes('expired') || publicError.includes('replayed') ? 401 : 400
+      : publicError.includes('expired') || publicError.includes('replayed') || publicError === 'sso_verification_failed' ? 401 : 400
     return response(status, { error: publicError })
   }
 })

@@ -1,28 +1,28 @@
 # 1StopAksh ↔ SafeWork Global eMitra Partner Integration
 
-Status: SafeWork-side partner provisioning/linking, eMitra onboarding, registration/placement matrix and configurable payout tracking are implemented on branch `feature/1stopaksh-emitra-integration`. The direct launch follows the agreed contract: 1StopAksh redirects to `/emitra/dashboard?encData=…`, and SafeWork decrypts the value through 1StopAksh's `decdata` API. Payment-success notification back to 1StopAksh is not implemented yet because its callback contract is pending.
+Status: SafeWork-side partner provisioning/linking, eMitra onboarding, registration/placement matrix and configurable payout tracking are implemented on branch `feature/1stopaksh-emitra-integration`. The direct launch follows the agreed contract: 1StopAksh redirects to `/emitra/?encData=…`, and SafeWork forwards the opaque value to 1StopAksh's `decdata` API for verification (API specification v1.0, 03 December 2026). Payment-success notification back to 1StopAksh is not implemented yet because its callback contract is pending.
 
 > **Merge reminder:** When merging `feature/1stopaksh-emitra-integration` into `main`, apply all LSP migrations before deploying: `20261127130000_lsp_nonce_replay_protection_and_weekly_report.sql`, `20261129120000_lsp_portal_access_and_payouts.sql`, and `20261130140000_lsp_sso_identity_linking.sql` (after `20260729100000_lsp_partners.sql`). Configure the agreed encrypted-launch (or OIDC) Edge Function secrets before enabling the 1StopAksh tile.
 
 ## Agreed business flow
 
 1. An eMitra kiosk operator signs in to the 1StopAksh portal and clicks the SafeWork Global tile.
-2. 1StopAksh verifies its active operator session and redirects to `https://safeworkglobal.com/emitra/dashboard?encData=<encrypted value>`.
-3. SafeWork decrypts `encData` through 1StopAksh's `decdata` API and validates `sub`, the 5-minute `jwt_token` and one-time use (see the agreed contract below).
-4. On first launch, SafeWork finds a matching existing eMitra partner account by email or creates a partner account just in time. The operator completes SafeWork's partner profile, notices and terms once; subsequent launches reuse the mapped identity.
+2. 1StopAksh verifies its active operator session and redirects to `https://safeworkglobal.com/emitra/?encData=<encrypted value>`.
+3. SafeWork forwards `encData` unchanged to 1StopAksh's `decdata` API. 1StopAksh decrypts it and validates `sub`, the 5-minute JWT inside it, and one-time use (see the agreed contract below).
+4. On first launch, SafeWork finds a matching existing eMitra partner account by email, or creates a partner account just in time. The operator completes SafeWork's partner profile, notices and terms once; subsequent launches reuse the mapped identity.
 6. The operator registers worker accounts through the SafeWork partner flow. SafeWork attributes those accounts to the operator and the 1StopAksh LSP.
 7. SafeWork admins generate the weekly report and download a CSV for delivery to 1StopAksh.
 
 The LSP portal is available at `/lsp/portal/login`. SafeWork admins grant access to an existing SafeWork account from `/admin/lsp-portal`. The portal reports registrations and payout totals grouped by attributed eMitra partner; it does not expose worker names, contact details or identity data.
 
-The eMitra kiosk launch URL to configure in the 1StopAksh tile is `https://safeworkglobal.com/emitra/dashboard?encData=<value>`. `/lsp/sso/login` and `/lsp/sso/callback` remain an alternate OIDC path. The portal account `/lsp/portal/login` is a separate company reporting account, not the operator SSO route.
+The eMitra kiosk launch URL to configure in the 1StopAksh tile is `https://safeworkglobal.com/emitra/?encData=<value>` (`/emitra/dashboard?encData=` also works). `/lsp/sso/login` and `/lsp/sso/callback` remain an alternate OIDC path. The portal account `/lsp/portal/login` is a separate company reporting account, not the operator SSO route.
 
 Use **eMitra kiosk operator** unless 1StopAksh confirms its preferred role name. “VLE” is commonly associated with CSC and should not be assumed to be 1StopAksh's term.
 
 ## What SafeWork has built or already provides
 
 - The existing `/lsp/entry` route accepts an LSP HMAC launch, verifies it against the registered LSP secret, and establishes a short-lived launch context.
-- `/emitra/dashboard?encData=` (and the `/akshLogin` alias) removes `encData` from the visible browser URL and sends it to the `lsp-sso` Edge Function, which decrypts it through 1StopAksh's `decdata` API, validates `sub` and the one-time 5-minute `jwt_token`, then provisions or links a SafeWork eMitra partner account and creates a SafeWork session. `/lsp/sso/login` remains the alternate OIDC adapter.
+- `/emitra/?encData=` (plus the `/emitra/dashboard?encData=` and `/akshLogin` aliases) removes `encData` from the visible browser URL and sends it to the `lsp-sso` Edge Function. The function forwards it to 1StopAksh's `decdata` API, checks the `success` flag and `sub`, then provisions or links a SafeWork eMitra partner account and creates a SafeWork session. `/lsp/sso/login` remains the alternate OIDC adapter.
 - OIDC identities are stored against `(LSP, issuer, subject)`, not email. A verified existing partner email/mobile can link to that partner account; a non-partner account is never silently converted into an eMitra partner account.
 - First-time SSO users are sent to `/emitra/register` to complete their SafeWork profile and consent. Returning users with a submitted partner profile go to `/emitra/dashboard`. The operator can still use SafeWork sign-in separately after the first SSO; a verified mobile maps to the existing eMitra mobile-login account pattern.
 - This branch adds atomic nonce replay protection and binds the verified launch nonce to the signed-in SafeWork partner account. Browser-provided LSP IDs cannot set report attribution by themselves.
@@ -36,51 +36,57 @@ Use **eMitra kiosk operator** unless 1StopAksh confirms its preferred role name.
 
 The launch proves the kiosk identity only if 1StopAksh creates it after checking the currently authenticated portal account. A static SafeWork URL or a URL whose kiosk ID is supplied by the browser alone does not verify the operator.
 
-## Agreed launch contract (finalised with 1StopAksh, December 2026)
+## Agreed launch contract (1StopAksh API specification v1.0, 03 December 2026)
 
-1. The 1StopAksh "avail service" button redirects the operator to:
+1. After the operator signs in, 1StopAksh generates a one-time JWT (HS256, issuer `https://1stopaksh.in`, `sub` `AKSH2026SAFE`, unique `jti`, valid 5 minutes), encrypts `{ sub, details: { name, mobile, email }, jwt_token }` with AES-256-GCM, and redirects the browser to:
 
-   `https://safeworkglobal.com/emitra/dashboard?encData=<opaque encrypted value>&jwt_token=<1StopAksh JWT, valid 5 minutes>`
+   `https://safeworkglobal.com/emitra/?encData=<Base64URL value>`
 
-   The JWT parameter name is not confirmed yet; SafeWork accepts `jwt_token`, `jwtToken`, `token` or `jwt`.
-
-   (`/akshLogin?encData=` and `/akshLogin/encData=` still work as aliases.)
-2. SafeWork's browser page immediately removes `encData` and the JWT from the address bar and sends both to the `lsp-sso` Edge Function. It rejects an expired JWT before calling 1StopAksh. The browser never sees the decryption key.
+   `/emitra/dashboard?encData=`, `/akshLogin?encData=` and `/akshLogin/encData=` still work as aliases.
+2. SafeWork's page immediately removes `encData` from the address bar and sends it to the `lsp-sso` Edge Function. SafeWork treats `encData` as opaque: it never decrypts it and never sees the JWT. Only percent-encoding is undone.
 3. The Edge Function calls 1StopAksh server-to-server:
 
-   `POST https://1stopaksh.in/api/safeGlobal/decdata` with header `Authorization: Bearer <the JWT from the redirect URL>` and JSON body `{ "encData": "<value>", "Key": "<shared key>" }`. 1StopAksh verifies the JWT to confirm the call belongs to a launch it issued.
-4. 1StopAksh returns the decrypted data:
+   `POST https://1stopaksh.in/api/safeGlobal/decdata` with headers `Content-Type: application/json` and `X-SafeGlobal-Client-Key: <SAFEGLOBAL_CLIENT_KEY>`, and body `{ "encData": "<unchanged value>" }`.
+4. 1StopAksh authenticates the client key, decrypts the payload, and checks `sub`, the JWT signature, issuer and expiry, the token's database record and one-time use. It returns:
 
    ```json
-   {
-     "sub": "AKSH2026SAFE",
-     "details": { "name": "Operator name", "email": "operator@example.com", "mobile": "9876543210" }
-   }
+   { "success": true, "message": "Data verified successfully.",
+     "data": { "sub": "AKSH2026SAFE", "details": { "name": "…", "mobile": "", "email": "…" } } }
    ```
 
-   SafeWork also accepts this object wrapped as `{ "data": { ... } }`, `details` sent as a JSON string, the phone field named `mobile`, `number` or `phone`, and name/email/number at the top level instead of inside `details`.
-5. SafeWork checks that `sub` equals `AKSH2026SAFE`, that `details.email` is present, and that the launch JWT has not expired (its `exp` must be within the next 5.5 minutes). The JWT is single use: SafeWork stores a hash of it and rejects a second launch with the same token.
+5. SafeWork accepts the launch only when the HTTP status is 200, `success` is `true`, `data.sub` equals `AKSH2026SAFE`, and `details.name` is present. Any other response creates no session:
+
+   | 1StopAksh response | SafeWork error shown to the operator |
+   | --- | --- |
+   | 401 `Unauthorized client.` | `sso_provider_rejected_client` — our client key is wrong. Shown as "not available"; logged server-side. |
+   | 401 `Verification failed.` | `sso_verification_failed` — the link has expired, was reused or was tampered with. |
+   | 422 `Invalid request data.` | `sso_encrypted_payload_invalid` |
+   | network error / 5xx | `sso_provider_unavailable` |
+
+   SafeWork also stores a hash of each accepted `encData` value for 15 minutes and rejects a repeat, in addition to 1StopAksh's one-time JWT check.
 6. SafeWork signs the operator in, creating an eMitra partner account on first launch:
-   - `sub` is the same fixed value for every operator, so the operator's **email** is the account-linking key.
+   - `sub` is the same fixed value for every operator, so SafeWork keys the operator by **email**. If 1StopAksh sends no email, SafeWork uses the **mobile number** instead. If both are missing, the launch is refused (`sso_contact_missing`).
    - If a SafeWork eMitra partner account already uses that email, it is linked. Other account types are never converted.
-   - `emitra_id` is not required. `mobile` is optional and only pre-fills an empty registration field; the operator still verifies it with an OTP.
+   - Mobile is not treated as OTP-verified. It never links to an existing account and only pre-fills an empty registration field; the operator still verifies it with an OTP.
 7. First-time operators go to `/emitra/register` to complete the partner profile and terms. Returning operators go to `/emitra/dashboard`.
 
-### Edge Function secrets (`lsp-sso`)
+### Keys and Edge Function secrets (`lsp-sso`)
+
+Of the three keys in the specification, SafeWork configures only the client key. SafeWork does not decrypt `encData`, so it does not need `SAFEGLOBAL_ENCRYPTION_KEY`, and `SAFEGLOBAL_JWT_SECRET` stays with 1StopAksh. None of these keys are sent in URLs or request bodies, and none are logged.
 
 | Secret | Required | Purpose |
 | --- | --- | --- |
-| `AKSH_DECRYPT_KEY` | Yes | The `Key` value 1StopAksh issued for the decryption API. |
-| `AKSH_DECRYPT_URL` | No | Defaults to `https://1stopaksh.in/api/safeGlobal/decdata`. Set the UAT URL in staging. |
+| `AKSH_CLIENT_KEY` | Yes | The `SAFEGLOBAL_CLIENT_KEY` value, sent as `X-SafeGlobal-Client-Key`. Replaces the earlier draft's `AKSH_DECRYPT_KEY`, which is no longer read. |
+| `AKSH_DECRYPT_URL` | No | Defaults to `https://1stopaksh.in/api/safeGlobal/decdata`. Set the UAT URL in staging. Must be HTTPS. |
 | `AKSH_SUB` | No | Expected `sub`; defaults to `AKSH2026SAFE`. |
 | `LSP_SSO_LSP_CODE` | No | SafeWork LSP registry code; defaults to `1STOPAKSH`. The LSP must exist and be active in `/admin/lsps`. |
 
 ### Open points with 1StopAksh
 
-- **Response format and errors:** confirm the exact success JSON, and the HTTP status/body for an invalid or expired `encData`.
 - **IP allowlisting:** Supabase Edge Functions do not have a fixed outbound IP. If 1StopAksh allowlists callers of `decdata`, agree on key-only authentication or a fixed-IP proxy.
-- **JWT parameter and signature:** confirm the URL parameter name for the JWT. SafeWork reads only its `exp`/`iat` and relies on 1StopAksh to verify it on the `decdata` call; to also verify the signature on our side, 1StopAksh must share the algorithm and public key or secret.
-- **Email changes:** an operator whose email changes on 1StopAksh will get a new SafeWork account. A stable per-operator ID would avoid this.
+- **Stable operator ID:** an operator whose email changes on 1StopAksh, or who launches once without an email and later with one, gets a separate SafeWork account. A stable per-operator ID in `details` would avoid this.
+- **Mobile verification:** confirm whether `details.mobile` is OTP-verified on 1StopAksh. If it is, SafeWork could link existing partner accounts by mobile.
+- **UAT:** a UAT `decdata` URL, test client key and sample launches for each case in section 11 of the specification.
 
 The current HMAC entry remains available as a compatibility/UAT path, but it is **not** the new direct-login flow:
 
@@ -98,7 +104,7 @@ Sign the UTF-8 string below using HMAC-SHA256 with the LSP secret supplied secur
 
 The HMAC secret must exist only on the 1StopAksh server and in SafeWork's server-side LSP record. The SafeWork entry point validates the signature and atomically rejects a repeated nonce. The portal should only issue a launch for its authenticated, active kiosk operator and should redirect immediately after generating the URL. 1StopAksh should not embed a fixed or pre-signed launch URL in browser code.
 
-The OIDC adapter and encrypted-launch adapter are isolated inside `supabase/functions/lsp-sso/index.ts`. Both use the same SafeWork account linking, onboarding, attribution, reporting and payout services. The encrypted adapter supports a draft AES-256-GCM envelope and can be changed when 1StopAksh supplies its actual service format.
+The OIDC adapter and encrypted-launch adapter are isolated inside `supabase/functions/lsp-sso/index.ts`. Both use the same SafeWork account linking, onboarding, attribution, reporting and payout services. The encrypted adapter implements 1StopAksh's API specification v1.0; SafeWork never holds the AES key or the JWT secret.
 
 ### Alternate OIDC configuration
 
@@ -185,8 +191,8 @@ For the first report, use a period starting on the agreed go-live date. Existing
 1. Apply migrations `20261127130000_lsp_nonce_replay_protection_and_weekly_report.sql`, `20261129120000_lsp_portal_access_and_payouts.sql`, and `20261130140000_lsp_sso_identity_linking.sql` after the base LSP migration.
 2. Create or activate `1STOPAKSH` in `/admin/lsps` and securely deliver the generated secret to the 1StopAksh backend team.
 3. Create the agreed SafeWork account for 1StopAksh and grant access from `/admin/lsp-portal`; set and enable the agreed payout rates before go-live.
-4. Set `AKSH_DECRYPT_KEY` (and `AKSH_DECRYPT_URL` for UAT) on `lsp-sso`, and confirm 1StopAksh's button redirects to `/emitra/dashboard?encData=…`.
-5. Test first-login account creation, verified existing partner linking, mobile/email standalone SafeWork login, expired/replayed launch, wrong key/audience/issuer, inactive operators and SafeWork-suspended partner accounts.
+4. Set `AKSH_CLIENT_KEY` (and `AKSH_DECRYPT_URL` for UAT) on `lsp-sso`, and confirm 1StopAksh's button redirects to `/emitra/?encData=…`.
+5. Run the specification's acceptance cases (section 11): valid launch, wrong client key, modified `encData`, wrong subject, bad JWT signature, expired JWT, reused JWT and missing `encData`. Also test first-login account creation, existing partner linking by email, a mobile-only operator, inactive operators and SafeWork-suspended partner accounts.
 6. Register sample workers from at least two kiosk accounts, record a placement, and verify both the LSP portal totals and CSV output.
 7. Agree the report recipient and delivery policy before automating email. Until then, an admin exports and sends the admin report CSV manually; 1StopAksh can also download its own portal CSV.
 
@@ -200,7 +206,8 @@ For the first report, use a period starting on the agreed go-live date. Existing
 - `src/modules/lsp/pages/LspPortalDashboardPage.tsx` — partner matrix and payout dashboard for authorized LSP users.
 - `src/modules/lsp/pages/AkshLoginPage.tsx` — direct encrypted launch receiver and SafeWork session establishment.
 - `src/modules/lsp/pages/LspSsoStartPage.tsx`, `LspSsoCallbackPage.tsx` and `services/lspSsoProvider.ts` — alternate OIDC redirect flow and provider service.
-- `supabase/functions/lsp-sso/index.ts` — draft AES-GCM and OIDC adapters, assertion/token validation, external identity linking and SafeWork session creation.
+- `supabase/functions/lsp-sso/index.ts` — 1StopAksh `decdata` and OIDC adapters, external identity linking and SafeWork session creation.
+- `supabase/functions/_shared/akshLaunch.ts` (+ `.test.ts`) — `decdata` response/error parsing and operator key for the v1.0 contract.
 - `supabase/migrations/20260729100000_lsp_partners.sql` — existing LSP schema and launch contract.
 - `supabase/migrations/20261127130000_lsp_nonce_replay_protection_and_weekly_report.sql` — nonce replay protection and admin reporting RPC.
 - `supabase/migrations/20261129120000_lsp_portal_access_and_payouts.sql` — LSP access mapping, configurable payout ledger and portal report RPCs.
