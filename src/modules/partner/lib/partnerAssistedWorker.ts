@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { partnerTypeConfig } from "../config/partnerTypes";
+import { emitraCanAddWorkers } from './emitraWorkerAccess';
 
 type PartnerWorkerSource =
   | { type: "emitra"; partnerProfileId: string; orgId?: string }
@@ -215,7 +216,7 @@ function landingForPartnerType(code: string | null | undefined): string | null {
   return partnerTypeConfig[code]?.landing ?? null;
 }
 
-/** E-Mitra centres add workers only while active. Other partners follow partnerCanAddWorkers. */
+/** E-Mitra registration/approval is not an Add Worker prerequisite. */
 export async function resolvePartnerAddWorkerContext(
   userId: string,
 ): Promise<PartnerAddWorkerContext> {
@@ -254,7 +255,7 @@ export async function resolvePartnerAddWorkerContext(
 
   return {
     allowed: isEmitraCentre
-      ? (emitraStatus === "approved" || emitraStatus === "active") && canAddWorkers
+      ? emitraCanAddWorkers(status, canAddWorkers)
       : canAddWorkers,
     returnTo,
     myWorkersPath: isEmitraCentre ? "/emitra/my-workers" : "/partner/my-workers",

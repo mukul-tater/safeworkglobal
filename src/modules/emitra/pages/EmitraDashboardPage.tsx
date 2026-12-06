@@ -14,6 +14,7 @@ import { emitraNavGroups, emitraProfileMenu } from '../config/emitraNav';
 import ComplianceGate from '../components/ComplianceGate';
 import PartnerTierBadge from '../components/PartnerTierBadge';
 import { emitraLaunchDestination } from '@/modules/lsp/services/emitraLaunchDestination';
+import { resolvePartnerAddWorkerContext } from '@/modules/partner/lib/partnerAssistedWorker';
 import {
   getPartnerProfile, getDashboardStats, getPartnerActivities,
   getLeaderboardRank, isPartnerOperational,
@@ -42,10 +43,15 @@ export default function EmitraDashboardPage() {
   const [activities, setActivities] = useState<PartnerActivity[]>([]);
   const [rank, setRank] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [canAddWorkers, setCanAddWorkers] = useState(false);
 
   const load = async () => {
     if (!user) return;
-    const p = await getPartnerProfile(user.id);
+    const [p, workerAccess] = await Promise.all([
+      getPartnerProfile(user.id),
+      resolvePartnerAddWorkerContext(user.id),
+    ]);
+    setCanAddWorkers(workerAccess.allowed);
     setRow(p);
     const destination = emitraLaunchDestination(p?.submitted_at, p?.lsp_verified_at);
     if (destination !== '/emitra/dashboard') {
@@ -112,7 +118,7 @@ export default function EmitraDashboardPage() {
             )}
           </div>
         </div>
-        {operational && (
+        {canAddWorkers && (
           <Button asChild>
             <Link to="/partner/add-worker"><UserPlus className="h-4 w-4 mr-1" /> Add Worker</Link>
           </Button>
@@ -204,12 +210,12 @@ export default function EmitraDashboardPage() {
       <Card className="md:max-w-lg">
         <CardHeader className="pb-2"><CardTitle className="text-lg">Quick Actions</CardTitle></CardHeader>
         <CardContent className="grid gap-2">
-          <Button variant="outline" asChild className="justify-between h-11">
+          {canAddWorkers && <Button variant="outline" asChild className="justify-between h-11">
             <Link to="/partner/add-worker">
               <span className="flex items-center gap-2"><UserPlus className="h-4 w-4" /> Add Worker</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
-          </Button>
+          </Button>}
           <Button variant="outline" asChild className="justify-between h-11">
             <Link to="/emitra/my-workers">
               <span className="flex items-center gap-2"><Users className="h-4 w-4" /> Manage Workers</span>

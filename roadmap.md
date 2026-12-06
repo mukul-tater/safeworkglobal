@@ -55,3 +55,6 @@
 
 ## 1StopAksh Direct Dashboard Launch
 - [x] Let server-verified 1StopAksh partners skip separate SafeWorkGlobal registration and open the eMitra dashboard immediately; keep ordinary incomplete partner registrations unchanged.
+
+## eMitra Add Worker Default
+- [x] Enable Add Worker for non-blocked eMitra partners without requiring registration approval; five tests pass and signed-in dashboard → Add Worker verified. Admin restrictions retained.
