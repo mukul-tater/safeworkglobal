@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { setLspSession } from '../services/lspSession';
 import { completeEncryptedLspLaunch } from '../services/lspSsoProvider';
+import { emitraLaunchDestination } from '../services/emitraLaunchDestination';
 import type { LspSession } from '../types/lsp.types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -66,8 +67,8 @@ export default function AkshLoginPage() {
           launchNonce: null,
         };
         setLspSession(session);
-        const { data: profile } = await supabase.from('partner_profiles').select('submitted_at').eq('user_id', data.user_id).maybeSingle();
-        navigate(profile?.submitted_at ? '/emitra/dashboard' : '/emitra/register', { replace: true });
+        const { data: profile } = await supabase.from('partner_profiles').select('submitted_at,lsp_verified_at').eq('user_id', data.user_id).maybeSingle();
+        navigate(emitraLaunchDestination(profile?.submitted_at, profile?.lsp_verified_at), { replace: true });
       } catch (error) {
         const code = error instanceof Error ? error.message : '';
         setMessage(LAUNCH_ERRORS[code] ?? 'Could not verify your 1StopAksh sign-in. Return to the portal and try again.');

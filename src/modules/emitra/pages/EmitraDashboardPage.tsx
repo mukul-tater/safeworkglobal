@@ -13,6 +13,7 @@ import {
 import { emitraNavGroups, emitraProfileMenu } from '../config/emitraNav';
 import ComplianceGate from '../components/ComplianceGate';
 import PartnerTierBadge from '../components/PartnerTierBadge';
+import { emitraLaunchDestination } from '@/modules/lsp/services/emitraLaunchDestination';
 import {
   getPartnerProfile, getDashboardStats, getPartnerActivities,
   getLeaderboardRank, isPartnerOperational,
@@ -46,8 +47,9 @@ export default function EmitraDashboardPage() {
     if (!user) return;
     const p = await getPartnerProfile(user.id);
     setRow(p);
-    if (!p?.submitted_at) {
-      navigate('/emitra/register', { replace: true });
+    const destination = emitraLaunchDestination(p?.submitted_at, p?.lsp_verified_at);
+    if (destination !== '/emitra/dashboard') {
+      navigate(destination, { replace: true });
       return;
     }
     if (p && await isPartnerOperational(p)) {

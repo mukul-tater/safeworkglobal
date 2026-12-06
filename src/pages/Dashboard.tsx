@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { hasOAuthCallbackInUrl, peekPendingOAuthRedirect, peekPendingOAuthRole } from "@/lib/oauthRedirect";
 import { COMING_SOON_PATHS, USERS_ONLY_LAUNCH, comingSoonPathForRole } from "@/lib/launchGate";
+import { emitraLaunchDestination } from "@/modules/lsp/services/emitraLaunchDestination";
 
 export default function Dashboard() {
   const { user, role, isAuthenticated, loading, profileLoading, needsRoleSelection } = useAuth();
@@ -50,11 +51,10 @@ export default function Dashboard() {
           try {
             const { data } = await supabase
               .from('partner_profiles')
-              .select('status,submitted_at')
+              .select('status,submitted_at,lsp_verified_at')
               .eq('user_id', user?.id || '')
               .maybeSingle();
-            const submitted = !!data?.submitted_at;
-            go(submitted ? "/emitra/dashboard" : "/emitra/register");
+            go(emitraLaunchDestination(data?.submitted_at, data?.lsp_verified_at));
           } catch (err) {
             console.error('Partner status check failed:', err);
             go("/partner/onboarding");

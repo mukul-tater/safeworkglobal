@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { setLspSession } from '../services/lspSession';
 import { completeLspSso } from '../services/lspSsoProvider';
+import { emitraLaunchDestination } from '../services/emitraLaunchDestination';
 import type { LspSession } from '../types/lsp.types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -72,9 +73,9 @@ export default function LspSsoCallbackPage() {
         launchNonce: null,
       };
       setLspSession(session);
-      const { data: profile } = await supabase.from('partner_profiles').select('submitted_at').eq('user_id', data.user_id).maybeSingle();
+      const { data: profile } = await supabase.from('partner_profiles').select('submitted_at,lsp_verified_at').eq('user_id', data.user_id).maybeSingle();
       if (cancelled) return;
-      navigate(profile?.submitted_at ? '/emitra/dashboard' : '/emitra/register', { replace: true });
+      navigate(emitraLaunchDestination(profile?.submitted_at, profile?.lsp_verified_at), { replace: true });
     })();
     return () => { cancelled = true; };
   }, [navigate, searchParams]);

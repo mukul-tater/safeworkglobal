@@ -52,3 +52,6 @@
 - [ ] Confirm both onboarding emails arrive after a real new signup. Blocked: no new account has registered since activation; inbox receipt cannot be verified without a new signup and recipient confirmation.
 
 - [x] Created Test Center eMitra test login
+
+## 1StopAksh Direct Dashboard Launch
+- [x] Let server-verified 1StopAksh partners skip separate SafeWorkGlobal registration and open the eMitra dashboard immediately; keep ordinary incomplete partner registrations unchanged.

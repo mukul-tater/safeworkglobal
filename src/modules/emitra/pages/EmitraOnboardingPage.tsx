@@ -39,6 +39,7 @@ import {
 import { completeEmitraPartnerRegistration, getPartnerProfile, savePartnerApplication } from '../services/emitraService';
 import { createPhoneVerifiedPartnerAccount } from '@/lib/phoneVerifiedAccount';
 import { getLspSession } from '@/modules/lsp/services/lspSession';
+import { emitraLaunchDestination } from '@/modules/lsp/services/emitraLaunchDestination';
 import { signupIdentityError, type AuthContinueLocationState } from '@/lib/authContinue';
 import {
   devPortalAuthEmail,
@@ -189,7 +190,7 @@ export default function EmitraOnboardingPage() {
     (async () => {
       const row = await getPartnerProfile(user.id);
       if (row) {
-        if (row.submitted_at) {
+        if (emitraLaunchDestination(row.submitted_at, row.lsp_verified_at) === '/emitra/dashboard') {
           navigate('/emitra/dashboard', { replace: true });
           return;
         }
