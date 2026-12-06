@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
+import { LSP_ACTIVATABLE_STATUSES } from '../_shared/lspCentreActivation.ts'
 import {
   AKSH_MAX_ENC_DATA_LENGTH,
   type AkshOperator,
@@ -482,6 +483,18 @@ async function provisionOrResolveIdentity(
   }
   if (updatePartnerError) {
     console.error('lsp_sso_partner_profile_update_error', { code: updatePartnerError.code, message: updatePartnerError.message })
+    throw new Error('sso_partner_profile_update_failed')
+  }
+
+  // Activate only after provider verification and identity binding succeed.
+  // The status filter protects against a concurrent admin suspension/rejection.
+  const { error: activationError } = await admin.from('partner_profiles')
+    .update({ status: 'active' })
+    .eq('user_id', userId)
+    .eq('source_lsp_id', lspId)
+    .in('status', [...LSP_ACTIVATABLE_STATUSES])
+  if (activationError) {
+    console.error('lsp_sso_centre_activation_error', { code: activationError.code })
     throw new Error('sso_partner_profile_update_failed')
   }
 

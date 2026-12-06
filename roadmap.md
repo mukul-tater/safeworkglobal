@@ -58,3 +58,4 @@
 
 ## eMitra Add Worker Default
 - [x] Enable Add Worker for non-blocked eMitra partners without requiring registration approval; five tests pass and signed-in dashboard → Add Worker verified. Admin restrictions retained.
+- [x] Deploy default pending-centre activation after verified LSP sign-in; existing verified 1StopAksh centre is active with registration untouched. Seven tests pass; dashboard shows the existing compliance agreement, which still requires the partner's consent.
