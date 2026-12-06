@@ -407,6 +407,14 @@ async function provisionOrResolveIdentity(
           },
         })
         if (error || !created.user) {
+          // Log only auth error identifiers, never account details or token values.
+          console.error('lsp_sso_account_creation_error', {
+            code: error?.code || 'unknown',
+            status: error?.status || null,
+            category: /database error/i.test(error?.message || '') ? 'database_error'
+              : /already registered|already exists/i.test(error?.message || '') ? 'account_exists'
+              : 'account_creation_rejected',
+          })
           if (email && emailVerified && /already registered|already exists/i.test(error?.message || '')) {
             throw new Error('sso_existing_account_link_required')
           }
