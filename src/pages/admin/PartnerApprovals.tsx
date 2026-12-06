@@ -19,6 +19,7 @@ import PartnerApprovalFlow from "@/components/admin/PartnerApprovalFlow";
 import { adminSetPartnerPassword, adminSetUserEnabled } from "@/services/AdminService";
 import AdminDeleteUserButton from "@/components/admin/AdminDeleteUserButton";
 import { PASSWORD_HINT, passwordSignupIssue, sanitizePasswordInput } from "@/lib/validations/password";
+import { isAdminEmitraVisible } from '@/lib/adminEmitraVisibility';
 
 type Partner = any;
 
@@ -48,12 +49,12 @@ export default function PartnerApprovals() {
 
   const fetchRows = async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("partner_profiles")
       .select("*")
-      .not("submitted_at", "is", null)
-      .order("submitted_at", { ascending: false });
-    setRows(data || []);
+      .order("created_at", { ascending: false });
+    if (error) toast.error(error.message);
+    else setRows((data || []).filter(isAdminEmitraVisible));
     setLoading(false);
   };
 
@@ -190,7 +191,7 @@ export default function PartnerApprovals() {
   return (
     <DashboardLayout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}>
       <h1 className="text-2xl md:text-3xl font-bold mb-2">E-Mitra centres</h1>
-      <p className="text-muted-foreground text-sm mb-4">Turn a centre off or back on, or set a new login password. New centres are active as soon as they finish signup.</p>
+      <p className="text-muted-foreground text-sm mb-4">Turn a centre off or back on, or set a new login password. Verified 1StopAksh centres are active without separate registration.</p>
 
       <div className="mb-6">
         <PartnerApprovalFlow compact />

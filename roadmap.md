@@ -57,5 +57,6 @@
 - [x] Let server-verified 1StopAksh partners skip separate SafeWorkGlobal registration and open the eMitra dashboard immediately; keep ordinary incomplete partner registrations unchanged.
 
 ## eMitra Add Worker Default
+- [x] Show verified registration-free centres in the admin eMitra list; admin RLS unchanged, seven tests pass and production data confirms inclusion. Admin UI walkthrough unavailable with the current partner session.
 - [x] Enable Add Worker for non-blocked eMitra partners without requiring registration approval; five tests pass and signed-in dashboard → Add Worker verified. Admin restrictions retained.
 - [x] Deploy default pending-centre activation after verified LSP sign-in; existing verified 1StopAksh centre is active with registration untouched. Seven tests pass; dashboard shows the existing compliance agreement, which still requires the partner's consent.

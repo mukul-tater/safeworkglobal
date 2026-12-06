@@ -1,4 +1,5 @@
 # Project Architecture Rules
+- The admin eMitra list includes submitted or server-verified LSP profiles, so registration-free launches remain visible without fabricating submission dates; existing admin RLS remains authoritative.
 - Verified LSP sign-in activates pending centres server-side with a conditional status update, so default activation cannot override concurrent admin suspension or rejection and does not fabricate KYC or registration completion.
 - Resolve eMitra Add Worker access through the shared status/permission helper rather than approval status, so registration bypass does not leave worker creation disabled and admin restrictions remain intact.
 - Preview mobile sign-in uses portal-specific dev accounts only when they exist, otherwise normal account lookup and server-side email resolution apply, so real partner accounts remain usable in preview.
