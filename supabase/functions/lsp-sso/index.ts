@@ -454,6 +454,7 @@ async function provisionOrResolveIdentity(
     }
   }
 
+  const prefillMobile = !verifiedPhoneCanBeLinked && Boolean(phone) && !partner?.mobile
   const profilePatch: Json = {
     source_lsp_id: lspId,
     lsp_verified_at: new Date().toISOString(),
@@ -462,10 +463,19 @@ async function provisionOrResolveIdentity(
     ...(verifiedPhoneCanBeLinked
       ? { mobile: phone, mobile_verified: true }
       // Unverified mobile only pre-fills an empty registration field; the partner still verifies it by OTP.
-      : phone && !partner?.mobile ? { mobile: phone } : {}),
+      : prefillMobile ? { mobile: phone } : {}),
   }
-  const { error: updatePartnerError } = await admin.from('partner_profiles').update(profilePatch).eq('user_id', userId)
-  if (updatePartnerError) throw new Error('sso_partner_profile_update_failed')
+  let { error: updatePartnerError } = await admin.from('partner_profiles').update(profilePatch).eq('user_id', userId)
+  if (updatePartnerError && prefillMobile) {
+    // The pre-fill mobile is already registered to another account: skip the pre-fill instead of failing login.
+    console.warn('lsp_sso_mobile_prefill_skipped', { code: updatePartnerError.code })
+    const { mobile: _skipped, ...patchWithoutMobile } = profilePatch
+    ;({ error: updatePartnerError } = await admin.from('partner_profiles').update(patchWithoutMobile).eq('user_id', userId))
+  }
+  if (updatePartnerError) {
+    console.error('lsp_sso_partner_profile_update_error', { code: updatePartnerError.code, message: updatePartnerError.message })
+    throw new Error('sso_partner_profile_update_failed')
+  }
 
   if (verifiedPhoneCanBeLinked) {
     await admin.from('profiles').update({ phone, mobile_verified: true }).eq('id', userId)
@@ -577,7 +587,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
       'sso_verification_failed', 'sso_contact_missing', 'sso_provider_rejected_client',
     ])
     const publicError = safeErrors.has(reason) ? reason : 'sso_failed'
-    await writeSsoLog(admin, false, publicError)
+    // Keep the internal reason in server-side logs; only publicError reaches the browser.
+    console.error('lsp_sso_failed', { action, reason })
+    await writeSsoLog(admin, false, reason)
     const status = publicError === 'sso_not_configured' || publicError === 'sso_provider_rejected_client' ? 503
       : publicError === 'sso_provider_unavailable' ? 502
       : publicError === 'sso_operator_not_authorized' || publicError === 'sso_partner_account_inactive' ? 403
