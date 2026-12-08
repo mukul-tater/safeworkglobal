@@ -37,6 +37,14 @@ export const SAFEWORK_CONTACT = {
   linkedinUrl: "https://www.linkedin.com/company/safeworkglobal",
 };
 
+/** Partnership enquiries — MEA-registered recruiting agencies and migration organisations. */
+export const PARTNERSHIP_CONTACT = {
+  email: "mukul@safeworkglobal.com",
+  mailtoUrl: `mailto:mukul@safeworkglobal.com?subject=${encodeURIComponent(
+    "SafeWork Global – Partnership Enquiry",
+  )}`,
+} as const;
+
 export const SAFEWORK_SOCIAL_LINKS = [
   { label: "Instagram", href: SAFEWORK_CONTACT.instagramUrl },
   { label: "Facebook", href: SAFEWORK_CONTACT.facebookUrl },

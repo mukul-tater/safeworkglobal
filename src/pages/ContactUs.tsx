@@ -27,6 +27,7 @@ import {
   ExternalLink,
   Search,
   LifeBuoy,
+  Handshake,
   Instagram,
   Facebook,
   Linkedin,
@@ -39,6 +40,7 @@ import {
   EMIGRATE_PORTAL_URL,
   MADAD_PORTAL_URL,
   MEA_PBSK,
+  PARTNERSHIP_CONTACT,
   SAFEWORK_CONTACT,
   SAFEWORK_SOCIAL_LINKS,
   getSafeworkMailtoUrl,
@@ -587,6 +589,78 @@ export default function ContactUs() {
                 </CardContent>
               </Card>
             </div>
+          </div>
+        </section>
+
+        {/* Partnership */}
+        <section
+          id="partnership"
+          className="py-14 md:py-20 scroll-mt-16 border-t border-border/50 bg-muted/30"
+        >
+          <div className="container mx-auto px-4 sm:px-6 max-w-3xl">
+            <ScrollReveal>
+              <div className="text-center mb-8">
+                <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-primary mb-3">
+                  Partnerships
+                </p>
+                <h2 className="text-2xl sm:text-3xl font-bold font-heading">
+                  Partnership with us on the SWG platform
+                </h2>
+                {locale === "hi" && (
+                  <p className="text-muted-foreground mt-1">SWG प्लेटफॉर्म पर हमारे साथ साज़ेदारी</p>
+                )}
+              </div>
+            </ScrollReveal>
+
+            <ScrollReveal delay={0.05}>
+              <Card className="border-border/50">
+                <CardContent className="p-5 sm:p-8">
+                  <div className="flex items-start gap-3">
+                    <div className="p-2.5 rounded-xl bg-primary/10 shrink-0">
+                      <Handshake className="h-5 w-5 text-primary" />
+                    </div>
+                    <div>
+                      <h3 className="font-heading font-semibold text-lg leading-snug">
+                        Recruiting agencies &amp; migration organisations
+                      </h3>
+                      <p className="text-sm text-muted-foreground mt-1.5 leading-relaxed">
+                        If you are an MEA-registered recruiting agency, or an organisation that
+                        works in migration and wants to operate in another country, let&apos;s
+                        discuss a partnership on the SafeWork Global platform.
+                      </p>
+                      {locale === "hi" && (
+                        <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
+                          क्या आप एक MEA-पंजीक्रत रिक्रूटिंग एजेंसी हां, या कोई संस्थान जो माइग्रस्ान का काम करता है और किसी और देश में काम करना चाहता है? तो SWG प्लेटफॉर्म पर हमारे साथ साज़ेदारी करें।
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-5 rounded-xl border border-border/60 bg-background px-4 py-3.5">
+                    <p className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">
+                      Partnership enquiries
+                    </p>
+                    <a
+                      href={PARTNERSHIP_CONTACT.mailtoUrl}
+                      className="mt-1 inline-flex items-center gap-2 text-base font-semibold text-foreground hover:text-primary break-all"
+                    >
+                      <Mail className="h-4 w-4 shrink-0 text-primary" />
+                      {PARTNERSHIP_CONTACT.email}
+                    </a>
+                  </div>
+
+                  <Button
+                    asChild
+                    className="mt-5 w-full h-12 rounded-xl sm:w-auto sm:px-6"
+                  >
+                    <a href={PARTNERSHIP_CONTACT.mailtoUrl}>
+                      <Mail className="h-4 w-4" />
+                      {locale === "hi" ? "ईमेल भेजें" : "Email us about partnership"}
+                    </a>
+                  </Button>
+                </CardContent>
+              </Card>
+            </ScrollReveal>
           </div>
         </section>
       </main>
