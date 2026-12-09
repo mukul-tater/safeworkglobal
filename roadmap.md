@@ -57,7 +57,7 @@
 - [x] Let server-verified 1StopAksh partners skip separate SafeWorkGlobal registration and open the eMitra dashboard immediately; keep ordinary incomplete partner registrations unchanged.
 
 ## eMitra Add Worker Default
-- [ ] Deploy 1StopAksh payment delivery trigger, protected sender, admin list/retry and regression tests.
+- [x] Deploy 1StopAksh payment delivery trigger, protected sender, admin list/retry and regression tests; ten unit tests, rollback-only trigger/idempotency/exclusion/lease checks, signed-in admin list/refresh/retry and live preflight/401 verified.
 - [ ] Verify a real 1StopAksh-onboarded worker payment reaches the external endpoint once. Blocked: external webhook URL/shared secret and real payment/provider session required.
 - [x] Show verified registration-free centres in the admin eMitra list; admin RLS unchanged, seven tests pass and production data confirms inclusion. Admin UI walkthrough unavailable with the current partner session.
 - [x] Enable Add Worker for non-blocked eMitra partners without requiring registration approval; five tests pass and signed-in dashboard → Add Worker verified. Admin restrictions retained.

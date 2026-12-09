@@ -89,8 +89,8 @@ Deno.serve(async req => {
     if (error) throw new Error('lookup_failed')
     // Bounded concurrency keeps a 50-row batch within the function execution limit.
     const results: unknown[] = []
-    for (let i = 0; i < (data?.length ?? 0); i += 5) {
-      results.push(...await Promise.all((data ?? []).slice(i, i + 5).map(row => deliver(service, row.id))))
+    for (let i = 0; i < (data?.length ?? 0); i += 25) {
+      results.push(...await Promise.all((data ?? []).slice(i, i + 25).map(row => deliver(service, row.id))))
     }
     return reply({ processed: results.length, results })
   } catch {
