@@ -1937,7 +1937,7 @@ export default function WorkerVerificationPage({
           >
               <div className="mb-4 rounded-md border bg-muted/30 p-3 text-xs leading-relaxed">
                 <strong>Worker profile data notice:</strong> We use your email, location, gender, education/Class 10 status, languages, profile details and any resume you provide to create your worker profile, assess eligibility, match jobs and support applications. Relevant application information may be shared with employers you apply to and recruitment/placement providers for that process. You may request access, correction, erasure where legally permitted, or withdraw consent at{' '}
-                <a className="underline" href="mailto:mukultater@safeworkglobal.com?subject=Privacy%20request">mukultater@safeworkglobal.com</a>. See the <Link to="/privacy" className="underline">Privacy Notice</Link>.
+                <a className="underline" href="mailto:mukul@safeworkglobal.com?subject=Privacy%20request">mukul@safeworkglobal.com</a>. See the <Link to="/privacy" className="underline">Privacy Notice</Link>.
               </div>
               <label className="mb-4 flex items-start gap-2 text-xs">
                 <input type="checkbox" className="mt-0.5" checked={essentialsPrivacyAccepted} disabled={saving} onChange={(event) => setEssentialsPrivacyAccepted(event.target.checked)} />
@@ -2739,7 +2739,7 @@ export default function WorkerVerificationPage({
               </div>
               <div className="rounded-md border bg-muted/30 p-3 text-xs leading-relaxed" role="note">
                 <strong>Identity data notice:</strong> We collect your Aadhaar number and images, face photo, and any PAN or passport details/documents you provide to verify identity and eligibility and support your job application and placement process. SafeWork staff and service providers assisting with verification may access them; relevant application information may be shared with an employer or recruitment partner for a job you pursue. You can ask us to access, correct, erase data where retention is not legally required, or withdraw consent by emailing{' '}
-                <a className="underline" href="mailto:mukultater@safeworkglobal.com?subject=Privacy%20request">mukultater@safeworkglobal.com</a>. Withdrawing consent may stop verification or placement steps that rely on these documents. See the <Link to="/privacy" className="underline">Privacy Notice</Link> for more information.
+                <a className="underline" href="mailto:mukul@safeworkglobal.com?subject=Privacy%20request">mukul@safeworkglobal.com</a>. Withdrawing consent may stop verification or placement steps that rely on these documents. See the <Link to="/privacy" className="underline">Privacy Notice</Link> for more information.
               </div>
               <label className="flex items-start gap-2 text-xs cursor-pointer">
                 <input

@@ -444,7 +444,7 @@ function DeclarationsStep({ data, update, errors, skippedOptional }: StepProps &
       </div>
 
       <div className="rounded-md border bg-muted/30 p-3 text-xs leading-relaxed">
-        <strong>Partner data notice:</strong> We use owner/contact details, centre and location information, government ID and business documents, declarations and (if provided) bank details to verify and administer your partner account, attribute referrals, calculate payouts, prevent misuse and meet legal requirements. Relevant details may be accessed by SafeWork staff and service providers supporting those tasks. You can make privacy requests by emailing <a className="underline" href="mailto:mukultater@safeworkglobal.com?subject=Privacy%20request">mukultater@safeworkglobal.com</a>. Read the <Link to="/privacy" className="underline">Privacy Notice</Link>.
+        <strong>Partner data notice:</strong> We use owner/contact details, centre and location information, government ID and business documents, declarations and (if provided) bank details to verify and administer your partner account, attribute referrals, calculate payouts, prevent misuse and meet legal requirements. Relevant details may be accessed by SafeWork staff and service providers supporting those tasks. You can make privacy requests by emailing <a className="underline" href="mailto:mukul@safeworkglobal.com?subject=Privacy%20request">mukul@safeworkglobal.com</a>. Read the <Link to="/privacy" className="underline">Privacy Notice</Link>.
       </div>
 
       {[

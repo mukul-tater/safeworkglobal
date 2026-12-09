@@ -943,7 +943,7 @@ export default function EmitraOnboardingPage() {
             <div className="space-y-8">
               <div className="rounded-md border bg-muted/30 p-3 text-xs leading-relaxed" role="note">
                 <strong>Partner data notice:</strong> We collect your centre and contact details, owner details, E-Mitra/CSC identifier, location, Aadhaar or other government ID, PAN if supplied, and identity, address and authorization documents. We use them to verify and administer your partner account, prevent misuse, attribute candidate referrals and meet legal requirements. Relevant details may be accessed by SafeWork staff and service providers supporting those purposes. We do not need candidate identity documents for partner attribution. You can request access, correction, erasure where legally permitted, or withdraw consent by emailing{' '}
-                <a className="underline" href="mailto:mukultater@safeworkglobal.com?subject=Privacy%20request">mukultater@safeworkglobal.com</a>. See the <Link to="/privacy" className="underline">Privacy Notice</Link>.
+                <a className="underline" href="mailto:mukul@safeworkglobal.com?subject=Privacy%20request">mukul@safeworkglobal.com</a>. See the <Link to="/privacy" className="underline">Privacy Notice</Link>.
               </div>
               <section className="space-y-4">
                 <h3 className="text-sm font-semibold text-foreground">Identity</h3>

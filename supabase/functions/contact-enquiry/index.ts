@@ -30,13 +30,20 @@ Deno.serve(async (req: Request): Promise<Response> => {
       })
     }
 
-    const result = await sendTemplateEmail('contact-enquiry', '', {
-      templateData: { name, email, mobile, role, subject, message },
-      idempotencyKey: `contact-enquiry-${submissionId || crypto.randomUUID()}`,
-      replyTo: email,
-    })
+    // mukul@ is the address shown on the site; mukultater@ still receives the
+    // same enquiry because mukul@ currently hard-bounces (dead mailbox).
+    const recipients = ['mukul@safeworkglobal.com', 'mukultater@safeworkglobal.com']
+    let emailed = false
+    for (const recipient of recipients) {
+      const result = await sendTemplateEmail('contact-enquiry', recipient, {
+        templateData: { name, email, mobile, role, subject, message },
+        idempotencyKey: `contact-enquiry-${recipient}-${submissionId || crypto.randomUUID()}`,
+        replyTo: email,
+      })
+      emailed = emailed || result.sent
+    }
 
-    return new Response(JSON.stringify({ success: true, emailed: result.sent }), {
+    return new Response(JSON.stringify({ success: true, emailed }), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })

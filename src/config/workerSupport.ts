@@ -1,5 +1,5 @@
 /** Worker-facing support contact — used for help links. */
-export const WORKER_SUPPORT_EMAIL = "mukultater@safeworkglobal.com";
+export const WORKER_SUPPORT_EMAIL = "mukul@safeworkglobal.com";
 
 export function getWorkerSupportMailtoUrl(subject = "SafeWork Global – Worker Help"): string {
   return `mailto:${SAFEWORK_CONTACT.email}?subject=${encodeURIComponent(subject)}`;
@@ -39,8 +39,8 @@ export const SAFEWORK_CONTACT = {
 
 /** Partnership enquiries — MEA-registered recruiting agencies and migration organisations. */
 export const PARTNERSHIP_CONTACT = {
-  email: "mukul@safeworkglobal.com",
-  mailtoUrl: `mailto:mukul@safeworkglobal.com?subject=${encodeURIComponent(
+  email: "mukultater@safeworkglobal.com",
+  mailtoUrl: `mailto:mukultater@safeworkglobal.com?subject=${encodeURIComponent(
     "SafeWork Global – Partnership Enquiry",
   )}`,
 } as const;

@@ -56,7 +56,8 @@ export const template = {
   subject: (data: Record<string, any>) =>
     `Contact enquiry: ${data?.subject || 'New enquiry'}`,
   displayName: 'Contact Us enquiry',
-  to: 'mukultater@safeworkglobal.com',
+  // Recipient is supplied by the contact-enquiry function so the enquiry can
+  // reach more than one SafeWorkGlobal mailbox.
   previewData: {
     name: 'Ramesh Kumar',
     email: 'ramesh@example.com',

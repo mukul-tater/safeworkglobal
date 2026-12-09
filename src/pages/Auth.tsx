@@ -508,7 +508,7 @@ export default function Auth() {
 
                 <div className="rounded-md border bg-muted/30 p-3 text-xs leading-relaxed" role="note">
                   <strong>Account data notice:</strong> We use your name, phone/email and sign-in verification details to create and secure your account, communicate about the service and provide support. Your selected role determines any additional profile information requested and its use; we show that notice when you provide it. You can request access, correction, erasure where legally permitted, or withdraw consent by emailing{' '}
-                  <a className="underline" href="mailto:mukultater@safeworkglobal.com?subject=Privacy%20request">mukultater@safeworkglobal.com</a>. See our <Link to="/privacy" className="underline">Privacy Notice</Link>.
+                  <a className="underline" href="mailto:mukul@safeworkglobal.com?subject=Privacy%20request">mukul@safeworkglobal.com</a>. See our <Link to="/privacy" className="underline">Privacy Notice</Link>.
                 </div>
 
                 <GoogleButton label="Sign up with Google" context="signup" />

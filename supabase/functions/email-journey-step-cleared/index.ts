@@ -7,9 +7,11 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-webhook-secret',
 }
 
-const MUKUL_EMAIL = 'mukultater@safeworkglobal.com'
+const MUKUL_EMAIL = 'mukul@safeworkglobal.com'
 const MUKUL_FROM = `SafeWork Global <${MUKUL_EMAIL}>`
 const OPS_EMAILS = [
+  'mukul@safeworkglobal.com',
+  // Kept as a backup recipient: mukul@ currently hard-bounces (dead mailbox).
   'mukultater@safeworkglobal.com',
   'admin@safeworkglobal.com',
   'ops@safeworkglobal.com',

@@ -62,3 +62,8 @@
 - [x] Show verified registration-free centres in the admin eMitra list; admin RLS unchanged, seven tests pass and production data confirms inclusion. Admin UI walkthrough unavailable with the current partner session.
 - [x] Enable Add Worker for non-blocked eMitra partners without requiring registration approval; five tests pass and signed-in dashboard → Add Worker verified. Admin restrictions retained.
 - [x] Deploy default pending-centre activation after verified LSP sign-in; existing verified 1StopAksh centre is active with registration untouched. Seven tests pass; dashboard shows the existing compliance agreement, which still requires the partner's consent.
+
+## Admin Contact Address Change
+- [x] Replace mukultater@ with mukul@ across site contact/privacy links, employer pages, journey ops emails and contact-enquiry; functions redeployed.
+- [x] Point the Contact page partnership section back to mukultater@safeworkglobal.com.
+- [ ] mukul@, admin@ and ops@ mailboxes hard-bounce (dead mailbox); only mukultater@ receives mail. Blocked: SafeWorkGlobal must create those mailboxes in Google Workspace before mail can be sent to them.
