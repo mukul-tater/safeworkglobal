@@ -2335,6 +2335,70 @@ export type Database = {
         }
         Relationships: []
       }
+      lsp_payment_webhook_deliveries: {
+        Row: {
+          attempts: number
+          created_at: string
+          event_id: string
+          id: string
+          last_error: string | null
+          last_http_status: number | null
+          lsp_id: string
+          partner_profile_id: string | null
+          payment_ref: string
+          sent_at: string | null
+          status: string
+          updated_at: string
+          worker_user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          created_at?: string
+          event_id: string
+          id?: string
+          last_error?: string | null
+          last_http_status?: number | null
+          lsp_id: string
+          partner_profile_id?: string | null
+          payment_ref: string
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+          worker_user_id: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          event_id?: string
+          id?: string
+          last_error?: string | null
+          last_http_status?: number | null
+          lsp_id?: string
+          partner_profile_id?: string | null
+          payment_ref?: string
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+          worker_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lsp_payment_webhook_deliveries_lsp_id_fkey"
+            columns: ["lsp_id"]
+            isOneToOne: false
+            referencedRelation: "lsp_partners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lsp_payment_webhook_deliveries_lsp_id_fkey"
+            columns: ["lsp_id"]
+            isOneToOne: false
+            referencedRelation: "lsp_partners_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lsp_payout_ledger: {
         Row: {
           amount: number
@@ -7188,6 +7252,19 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      admin_list_aksh_payment_webhooks: {
+        Args: { p_limit?: number; p_offset?: number }
+        Returns: {
+          amount: number
+          attempts: number
+          id: string
+          kiosk_id: string
+          last_error: string
+          sent_at: string
+          status: string
+          worker_name: string
+        }[]
+      }
       admin_list_employer_orgs: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -7275,6 +7352,10 @@ export type Database = {
           p_rejection_reason?: string
           p_status: Database["public"]["Enums"]["partner_payout_status"]
         }
+        Returns: undefined
+      }
+      admin_retry_aksh_payment_webhooks: {
+        Args: Record<PropertyKey, never>
         Returns: undefined
       }
       admin_review_bank_transfer_payment: {
@@ -7566,6 +7647,10 @@ export type Database = {
         Args: { _role: Database["public"]["Enums"]["app_role"] }
         Returns: undefined
       }
+      attempt_aksh_payment_delivery: {
+        Args: { p_id: string }
+        Returns: boolean
+      }
       auth_continue: {
         Args: { p_email?: string; p_phone?: string; p_role?: string }
         Returns: Json
@@ -7592,6 +7677,7 @@ export type Database = {
         }
         Returns: string
       }
+      claim_aksh_payment_delivery: { Args: { p_id: string }; Returns: boolean }
       complete_assessment_payment_razorpay: {
         Args: {
           p_amount?: number
@@ -8311,6 +8397,10 @@ export type Database = {
       register_job_offer_letter: {
         Args: { p_file_name: string; p_path: string; p_user_id: string }
         Returns: Json
+      }
+      request_aksh_payment_webhook: {
+        Args: { p_body: Json }
+        Returns: undefined
       }
       request_journey_step_email: {
         Args: { p_notification_id: string }

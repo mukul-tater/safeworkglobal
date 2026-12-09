@@ -39,3 +39,5 @@ project_id = "etpiadoqryvtlpmiuxia"
     verify_jwt = false
   [functions.lsp-sso]
     verify_jwt = false
+  [functions.aksh-payment-webhook]
+    verify_jwt = false

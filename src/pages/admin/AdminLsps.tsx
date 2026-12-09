@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { Copy, Plus, RefreshCw, Link2, KeyRound, BookOpen } from 'lucide-react';
 import type { LspPartnerPublic, LspStatus } from '@/modules/lsp/types/lsp.types';
 import { buildLaunchUrlFromParams, buildOneTimeLaunchUrl } from '@/modules/lsp/services/lspToken';
+import AkshPaymentWebhooks from '@/components/admin/AkshPaymentWebhooks';
 
 const sb = supabase as any;
 
@@ -269,6 +270,7 @@ export default function AdminLsps() {
           )}
         </CardContent>
       </Card>
+      <AkshPaymentWebhooks />
     </div>
     </DashboardLayout>
   );
