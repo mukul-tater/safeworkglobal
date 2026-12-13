@@ -7,6 +7,8 @@ import JobResultCard, { type JobListItem } from '@/components/jobs/JobResultCard
 import JobCountryGrid from '@/components/jobs/JobCountryGrid';
 import JobTradeGrid from '@/components/jobs/JobTradeGrid';
 import { supabase } from '@/integrations/supabase/client';
+import { useWorkerKiosk } from '@/modules/partner/context/WorkerKioskContext';
+import { journeyJobDetailPath } from '@/lib/journeyJobNavigation';
 
 function notifyJobSelected(userId: string) {
   void supabase.functions.invoke('email-journey-step-cleared', {
@@ -152,6 +154,7 @@ export default function JourneyJobPicker({
   onAdvanced,
 }: Props) {
   const navigate = useNavigate();
+  const { journeyPath } = useWorkerKiosk();
   const [jobs, setJobs] = useState<JobListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [country, setCountry] = useState<string | null>(null);
@@ -490,7 +493,7 @@ export default function JourneyJobPicker({
                     saved={savedIds.has(job.id)}
                     savePending={pendingSaveId === job.id}
                     onToggleSave={onToggleSave}
-                    onOpen={() => navigate(`/jobs/${job.slug}?from=journey`)}
+                    onOpen={() => navigate(journeyJobDetailPath(job.slug, journeyPath))}
                     onAction={() => requestApply(job)}
                     actionLabel={
                       applying

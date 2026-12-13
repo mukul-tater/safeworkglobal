@@ -74,3 +74,6 @@
 - [x] Remove worker KYC PAN collection and blockers, preserving historical records.
 - [x] Add bilingual qualification declaration to all job video examples; Nanny and Security Guard checked.
 - [x] Verify rules (15 passing tests), signed-in worker/authorised partner submissions, saved ECR/ECNR details and mobile/desktop layouts.
+
+## eMitra Assisted Worker Job Navigation
+- [x] Preserve the selected partner worker on Back from job details; five regression tests and desktop/mobile signed-in browser checks with controlled access fixtures passed, including reload and independent worker return. Real 1StopAksh launch was not replayed; route and ownership guards remain unchanged.

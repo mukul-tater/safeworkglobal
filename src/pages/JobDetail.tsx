@@ -53,6 +53,7 @@ import {
 } from '@/modules/worker-verification/services/jobJourneyService';
 import { getOrCreateVerification } from '@/modules/worker-verification/services/verificationService';
 import type { WorkerVerification } from '@/modules/worker-verification/types';
+import { journeyJobReturnPath } from '@/lib/journeyJobNavigation';
 
 /** Sits on document.body so it stays at the bottom of the phone, outside the worker panel scroller. */
 function MobileJobActionBar({ aboveNav, children }: { aboveNav: boolean; children: ReactNode }) {
@@ -655,7 +656,7 @@ export default function JobDetail() {
 
   return layout(
     <div className={mobileBarClearance}>
-      <Link to={fromJourney ? '/worker/journey' : backToJobs}>
+      <Link to={fromJourney ? journeyJobReturnPath(searchParams, role) : backToJobs}>
         <Button variant="ghost" className="mb-6">
           <ArrowLeft className="h-4 w-4 mr-2" />
           {fromJourney ? 'Back to journey' : 'Back to Jobs'}
