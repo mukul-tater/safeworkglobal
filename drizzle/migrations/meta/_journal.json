@@ -190,6 +190,13 @@
       "when": 1796830738360,
       "tag": "0026_harden_aksh_delivery_lease",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797145204947,
+      "tag": "0027_worker_passport_issue_date",
+      "breakpoints": true
     }
   ]
 }

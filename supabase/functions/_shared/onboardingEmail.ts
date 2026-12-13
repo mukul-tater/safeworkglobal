@@ -1,5 +1,5 @@
 export const ONBOARDING_EMAIL_START = '2026-10-25T06:11:23Z'
-export const ONBOARDING_ADMIN_EMAIL = 'mukul@safeworkglobal.com'
+export const ONBOARDING_ADMIN_EMAIL = 'mukultater@safeworkglobal.com'
 
 export function isNewOnboardingAccount(createdAt: string): boolean {
   return Date.parse(createdAt) >= Date.parse(ONBOARDING_EMAIL_START)

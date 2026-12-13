@@ -67,3 +67,10 @@
 - [x] Replace mukultater@ with mukul@ across site contact/privacy links, employer pages, journey ops emails and contact-enquiry; functions redeployed.
 - [x] Point the Contact page partnership section back to mukultater@safeworkglobal.com.
 - [ ] mukul@, admin@ and ops@ mailboxes hard-bounce (dead mailbox); only mukultater@ receives mail. Blocked: SafeWorkGlobal must create those mailboxes in Google Workspace before mail can be sent to them.
+
+## Passport and Identity Updates
+- [x] Replace contact/notification email with mukultater@ and deploy affected functions; live contact test returned emailed:true (inbox receipt not confirmed).
+- [x] Add passport issue date/category with demo guidance; separate from education.
+- [x] Remove worker KYC PAN collection and blockers, preserving historical records.
+- [x] Add bilingual qualification declaration to all job video examples; Nanny and Security Guard checked.
+- [x] Verify rules (15 passing tests), signed-in worker/authorised partner submissions, saved ECR/ECNR details and mobile/desktop layouts.

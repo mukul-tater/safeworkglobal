@@ -1,4 +1,5 @@
 import { Info } from "lucide-react";
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -12,14 +13,14 @@ export default function PassportRequirementInfo() {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <button
+        <Button variant="ghost" size="icon"
           type="button"
           className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full p-1.5 text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label="Passport and Aadhaar Requirement | पासपोर्ट और आधार संबंधी जानकारी"
           onClick={(e) => e.stopPropagation()}
         >
           <Info className="h-4 w-4" />
-        </button>
+        </Button>
       </DialogTrigger>
       <DialogContent className="max-w-md rounded-2xl sm:rounded-2xl">
         <DialogHeader>
@@ -38,7 +39,7 @@ export default function PassportRequirementInfo() {
             <p>Aadhaar card is must.</p>
             <p>
               No passport yet? You can still register and complete till trade tests. After the skill
-              test we will ask for PAN and passport. A valid passport is required for visa
+              test we will ask for your passport. A valid passport is required for visa
               processing, emigration clearance and international travel.
             </p>
             <p>If you have a passport, it should have at least 6 months’ validity.</p>
@@ -49,7 +50,7 @@ export default function PassportRequirementInfo() {
             <p>आधार कार्ड अनिवार्य है।</p>
             <p>
               अभी पासपोर्ट नहीं है? आप रजिस्ट्रेशन और ट्रेड टेस्ट पूरा कर सकते हैं। कौशल परीक्षा के बाद हम
-              पैन और पासपोर्ट माँगेंगे। वीज़ा, इमिग्रेशन क्लियरेंस और विदेश यात्रा के लिए वैध पासपोर्ट आवश्यक है।
+              पासपोर्ट माँगेंगे। वीज़ा, इमिग्रेशन क्लियरेंस और विदेश यात्रा के लिए वैध पासपोर्ट आवश्यक है।
             </p>
             <p>अगर पासपोर्ट है, तो उसकी वैधता कम से कम 6 महीने होनी चाहिए।</p>
             <p>नया पासपोर्ट बनाने में सिर्फ़ 10-15 दिन लगते हैं।</p>

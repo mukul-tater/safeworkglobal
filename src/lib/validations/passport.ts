@@ -100,3 +100,31 @@ export function parseOptionalPassportKyc(opts: { number: string; expiry: string 
   const parsed = assertValidPassportKyc(opts);
   return { ...parsed, hasPassport: true };
 }
+
+export function parseJourneyPassport(opts: {
+  number: string; expiry: string; issueDate: string; category: string;
+}, required = false, from = new Date()) {
+  const anyField = Object.values(opts).some((value) => value.trim());
+  if (!anyField && !required) {
+    return { passportNumber: null, passportExpiry: null, passportIssueDate: null,
+      ecrCategory: null, ecrStatus: null, hasPassport: false };
+  }
+  const passportNumber = normalizePassportNumber(opts.number);
+  if (!isValidPassportNumber(passportNumber)) throw new Error('Enter a valid passport number');
+  const expiryError = passportExpiryIssue(opts.expiry, from);
+  if (expiryError) throw new Error(expiryError);
+  const issue = parseDateInput(opts.issueDate);
+  const expiry = parseDateInput(opts.expiry);
+  if (!issue || !expiry || toDateInputValue(issue) !== opts.issueDate) throw new Error('Enter your passport issue date');
+  if (toDateInputValue(expiry) !== opts.expiry) throw new Error('Enter your passport expiry date');
+  if (issue > startOfLocalDay(from)) throw new Error('Passport issue date cannot be in the future');
+  if (issue >= expiry) throw new Error('Passport expiry must be after issue date');
+  if (opts.category !== 'ECR' && opts.category !== 'ECNR') throw new Error('Select passport category ECR or ECNR');
+  return { passportNumber, passportExpiry: opts.expiry, passportIssueDate: opts.issueDate,
+    ecrCategory: opts.category, ecrStatus: opts.category === 'ECR' ? 'required' : 'not_required', hasPassport: true };
+}
+
+/** Education is saved independently and must never overwrite passport declarations. */
+export function educationIdentityFields(tenthPass: boolean) {
+  return { tenth_pass_confirmed: tenthPass };
+}

@@ -26,7 +26,6 @@ import { displayableEmail, isValidContactEmail } from '@/lib/workerAuthEmail';
 import { deploymentItemStatus, getDeploymentChecklist, useJourneyRules } from '@/lib/journeyRules';
 import {
   educationOptionsForTenthPass,
-  ecrFromTenthPass,
   gccJourneyNavSteps,
   VERIFICATION_STAGE_LABELS,
   WORKER_GENDER_OPTIONS,
@@ -98,17 +97,17 @@ import {
 import { canChangeJourneyJob, getJobSwitchPolicy } from '@/modules/worker-verification/services/jobJourneyService';
 import { getWorkerDeclarations } from '@/modules/worker-verification/services/declarationService';
 import type { WorkerPreJourneyDeclaration } from '@/modules/worker-verification/types/declarations.types';
-import PassportRequirementInfo, { PanUploadLaterInfo } from '@/components/worker/PassportRequirementInfo';
+import PassportRequirementInfo from '@/components/worker/PassportRequirementInfo';
 import { todayDateInputValue } from '@/lib/validations/common';
 import {
   isValidPassportNumber,
   normalizePassportNumber,
-  parseOptionalPassportKyc,
+  parseJourneyPassport,
   passportExpiryIssue,
   passportMinValidityHintEn,
   toDateInputValueFromIso,
 } from '@/lib/validations/passport';
-import { validatePAN } from '@/lib/security';
+import PassportCategoryInfo from '@/components/worker/PassportCategoryInfo';
 import { formatHeight, parseJobEligibilityRequirements, type JobEligibilityRequirements } from '@/lib/jobEligibilityRequirements';
 
 const KYC_DOC_TYPES = [
@@ -289,18 +288,18 @@ function SkillProofNoProofNotice({
             Don’t have work proof photos or videos? / काम का प्रूफ नहीं है?
           </p>
           <p className="text-muted-foreground leading-relaxed">
-            If you do not have proof of your work, upload <strong>your selfie</strong> in the photos section and <strong>a video saying your name and that you are applying for {jobTitle} in {country}</strong> in the videos section.
+            If you do not have proof of your work, upload <strong>your selfie</strong> in the photos section and <strong>a video saying your name and that you are applying for {jobTitle} in {country} and meet all the qualifications of this job</strong> in the videos section.
           </p>
           <p className="text-foreground text-xs sm:text-sm leading-relaxed" lang="hi">
-            अगर आपके पास काम का प्रूफ नहीं है, तो फोटो में अपनी <strong>सेल्फी</strong> और वीडियो में एक वीडियो अपलोड करें जिसमें <strong>अपना नाम बोलें और कहें कि आप {country} में {jobTitle} के लिए अप्लाई कर रहे हैं</strong>।
+            अगर आपके पास काम का प्रूफ नहीं है, तो फोटो में अपनी <strong>सेल्फी</strong> और वीडियो में एक वीडियो अपलोड करें जिसमें <strong>अपना नाम बोलें और कहें कि आप {country} में {jobTitle} के लिए अप्लाई कर रहे हैं और इस नौकरी की सभी आवश्यक योग्यताएँ पूरी करते हैं</strong>।
           </p>
           <div className="mt-2 rounded-lg border border-border/60 bg-background/90 p-2.5 text-xs text-muted-foreground space-y-1">
             <span className="font-medium text-foreground">What to say in your video / वीडियो में क्या बोलें:</span>
             <p className="italic text-foreground">
-              “My name is {workerName || '[Your Name]'} and I am applying for {jobTitle} in {country}.”
+              “My name is {workerName || '[Your Name]'} and I am applying for {jobTitle} in {country}, and I meet all the qualifications of this job.”
             </p>
             <p className="italic text-foreground" lang="hi">
-              “मेरा नाम {workerName || '[आपका नाम]'} है और मैं {country} में {jobTitle} के लिए अप्लाई कर रहा हूँ।”
+              “मेरा नाम {workerName || '[आपका नाम]'} है और मैं {country} में {jobTitle} के लिए आवेदन कर रहा/रही हूँ। मैं इस नौकरी की सभी आवश्यक योग्यताएँ पूरी करता/करती हूँ।”
             </p>
           </div>
         </div>
@@ -457,7 +456,7 @@ export default function WorkerVerificationPage({
   const [bondTemplate, setBondTemplate] = useState<BondTemplate | null>(null);
   const [passportNumber, setPassportNumber] = useState('');
   const [passportExpiry, setPassportExpiry] = useState('');
-  const [panFile, setPanFile] = useState<File | null>(null);
+  const [passportIssueDate, setPassportIssueDate] = useState('');
   const [aadhaarFrontFile, setAadhaarFrontFile] = useState<File | null>(null);
   const [aadhaarBackFile, setAadhaarBackFile] = useState<File | null>(null);
   const [passportFrontFile, setPassportFrontFile] = useState<File | null>(null);
@@ -636,7 +635,7 @@ export default function WorkerVerificationPage({
 
       const { data: wp, error: wpErr } = await supabase
         .from('worker_profiles')
-        .select('kyc_status, pan_number, aadhaar_number, aadhaar_last4, passport_number, passport_expiry, has_passport, ecr_status, ecr_category, source_type, source_partner_id, languages')
+        .select('kyc_status, pan_number, aadhaar_number, aadhaar_last4, passport_number, passport_expiry, passport_issue_date, tenth_pass_confirmed, has_passport, ecr_status, ecr_category, source_type, source_partner_id, languages')
         .eq('user_id', subjectId)
         .maybeSingle();
       if (wpErr) {
@@ -664,8 +663,7 @@ export default function WorkerVerificationPage({
       const savedExpiry = toDateInputValueFromIso((wp as any)?.passport_expiry);
       setPassportNumber(savedPassport);
       setPassportExpiry(savedExpiry);
-      const panOk = validatePAN(savedPan);
-      const passportOk = isValidPassportNumber(savedPassport) && !passportExpiryIssue(savedExpiry);
+      setPassportIssueDate(toDateInputValueFromIso(wp?.passport_issue_date));
       const kycSubmitted = !kycRejected && (kycStatus === 'verified' || kycStatus === 'submitted');
       const kycOk = kycSubmitted;
       const normalizedStage = normalizeVerificationStage(v.stage, v.trade_test_required);
@@ -674,24 +672,9 @@ export default function WorkerVerificationPage({
       setKycStatusValue(kycStatus);
       setStrictIdentityDocs(strictDocs);
 
-      const savedCategory = String((wp as any)?.ecr_category || '');
-      const savedStatus = String((wp as any)?.ecr_status || '');
-      if (savedCategory === 'ECNR' || savedStatus === 'not_required') {
-        setTenthPass(true);
-        setEcrCategory('ECNR');
-      } else if (savedCategory === 'ECR' || savedStatus === 'required') {
-        setTenthPass(false);
-        setEcrCategory('ECR');
-      } else if (v.education_level === 'Below 10th') {
-        setTenthPass(false);
-        setEcrCategory(null);
-      } else if (v.education_level) {
-        setTenthPass(true);
-        setEcrCategory(null);
-      } else {
-        setTenthPass(null);
-        setEcrCategory(null);
-      }
+      const savedCategory = String(wp?.ecr_category || '');
+      setEcrCategory(savedCategory === 'ECR' || savedCategory === 'ECNR' ? savedCategory : null);
+      setTenthPass(v.education_level ? v.education_level !== 'Below 10th' : null);
 
       if (kycOk || kycStatus === 'rejected' || kycStatus === 'submitted') {
         const { data: docs } = await supabase
@@ -733,14 +716,14 @@ export default function WorkerVerificationPage({
       }
 
       // After skill proof: show Identity if Aadhaar KYC is not submitted.
-      // After skill test (medical onward): also pull back if PAN or passport is still missing.
+      // After skill test (medical onward): require a valid passport, never PAN.
       const pastMedia =
         v.stage !== 'essentials' &&
         v.stage !== 'find_jobs' &&
         v.stage !== 'apply_job' &&
         v.stage !== 'quiz' &&
         v.stage !== 'media';
-      const missingLaterDocs = strictDocs && (!panOk || !passportOk);
+      const missingLaterDocs = strictDocs && !(isValidPassportNumber(savedPassport) && !passportExpiryIssue(savedExpiry));
       setForceIdentity(
         kycRejected || (!kycOk && pastMedia && v.stage !== 'identity') || missingLaterDocs,
       );
@@ -892,10 +875,8 @@ export default function WorkerVerificationPage({
   const stage: VerificationStage = forceIdentity ? 'identity' : effectiveRaw;
   const tradeNeeded = row?.trade_test_required ?? skillRequiresTradeTest(row?.primary_skill);
   const needsTenthMarksheet = tenthPass === true;
-  const identityNeedsMoreDocs =
-    strictIdentityDocs &&
-    (!validatePAN(panNumber.trim().toUpperCase()) ||
-      !(isValidPassportNumber(passportNumber) && !passportExpiryIssue(passportExpiry)));
+  const identityNeedsMoreDocs = strictIdentityDocs &&
+    !(isValidPassportNumber(passportNumber) && !passportExpiryIssue(passportExpiry));
   const navSteps = gccJourneyNavSteps({ includeAccountDetails: partnerKiosk });
   const currentNav: GccNavStepId = !declaration && showDeclarationModal
     ? 'pre_declaration'
@@ -927,29 +908,11 @@ export default function WorkerVerificationPage({
 
   const onSubmitIdentity = async () => {
     if (!subjectId) return;
-    const pan = panNumber.trim().toUpperCase();
     const passport = normalizePassportNumber(passportNumber);
-    const requirePanAndPassport = strictIdentityDocs;
-    if (requirePanAndPassport && !validatePAN(pan)) {
-      toast.error('Enter a valid PAN (e.g. ABCDE1234F)');
-      return;
-    }
-    if (pan && !validatePAN(pan)) {
-      toast.error('Enter a valid PAN (e.g. ABCDE1234F)');
-      return;
-    }
+    const requirePassport = strictIdentityDocs;
     const aadhaar = aadhaarNumber.replace(/\D/g, '');
     if (!/^\d{12}$/.test(aadhaar)) {
       toast.error('Enter your full 12-digit Aadhaar number');
-      return;
-    }
-    const hasPanPhoto = Boolean(panFile || hasKycDoc(kycDocs, ['pan', 'id_proof']));
-    if (requirePanAndPassport && !hasPanPhoto) {
-      toast.error('Upload your PAN card front photo');
-      return;
-    }
-    if (pan && !hasPanPhoto) {
-      toast.error('Upload your PAN card front photo');
       return;
     }
     if (!aadhaarFrontFile && !hasKycDoc(kycDocs, ['aadhaar_front', 'aadhaar', 'id_proof'])) {
@@ -963,20 +926,12 @@ export default function WorkerVerificationPage({
     const hasPassportPhoto =
       Boolean(passportFrontFile || hasKycDoc(kycDocs, ['passport_front', 'passport', 'id_proof'])) &&
       Boolean(passportLastFile || hasKycDoc(kycDocs, ['passport_last', 'passport', 'id_proof']));
-    const passportPartial = Boolean(passport || passportExpiry || passportFrontFile || passportLastFile);
-    if (requirePanAndPassport || passportPartial) {
+    const passportPartial = Boolean(passport || passportExpiry || passportIssueDate || passportFrontFile || passportLastFile);
+    if (requirePassport || passportPartial) {
       try {
-        const parsed = parseOptionalPassportKyc({ number: passport, expiry: passportExpiry });
-        if (!parsed.hasPassport) {
-          toast.error(
-            requirePanAndPassport
-              ? 'Enter a valid passport number and expiry'
-              : 'Enter passport number and expiry, or leave all passport fields empty',
-          );
-          return;
-        }
+        parseJourneyPassport({ number: passport, expiry: passportExpiry, issueDate: passportIssueDate, category: ecrCategory || '' }, true);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Enter a valid passport number and expiry');
+        toast.error(e instanceof Error ? e.message : 'Enter complete passport details');
         return;
       }
       if (!hasPassportPhoto) {
@@ -1057,7 +1012,6 @@ export default function WorkerVerificationPage({
         }
       };
 
-      if (panFile) await uploadDoc(panFile, 'pan', 'PAN Card Front');
       if (aadhaarFrontFile) await uploadDoc(aadhaarFrontFile, 'aadhaar_front', 'Aadhaar Card Front');
       if (aadhaarBackFile) await uploadDoc(aadhaarBackFile, 'aadhaar_back', 'Aadhaar Card Back');
       if (passportFrontFile) await uploadDoc(passportFrontFile, 'passport_front', 'Passport First Page');
@@ -1071,16 +1025,16 @@ export default function WorkerVerificationPage({
       }
 
       const next = await completeIdentityKyc(subjectId, {
-        panNumber: pan || null,
         aadhaarNumber: aadhaar,
         passportNumber: passport || null,
         passportExpiry: passportExpiry || null,
-        requirePanAndPassport,
+        requirePassport,
+        passportIssueDate: passportIssueDate || null,
+        passportCategory: ecrCategory || null,
         consentRecordedBy: user?.id || null,
       });
       setRow(next);
       setForceIdentity(false);
-      setPanFile(null);
       setAadhaarFrontFile(null);
       setAadhaarBackFile(null);
       setPassportFrontFile(null);
@@ -1228,7 +1182,6 @@ export default function WorkerVerificationPage({
       });
       setRow(next);
       setSavedLanguages(languages);
-      setEcrCategory(ecrFromTenthPass(tenthPass).ecr_category);
       notifyVerificationUpdated();
       await refreshProfile();
       toast.success('Essentials saved — find a job next');
@@ -1757,7 +1710,7 @@ export default function WorkerVerificationPage({
             kycStatus={kycStatusValue}
             kycDocs={kycDocs}
             paymentRecord={paymentRecord}
-            identity={{ pan: panNumber, aadhaarLast4: aadhaarOnFile, passport: passportNumber, passportExpiry }}
+            identity={{ pan: panNumber, aadhaarLast4: aadhaarOnFile, passport: passportNumber, passportExpiry, passportIssueDate, passportCategory: ecrCategory }}
             ecrCategory={ecrCategory}
             tenthPass={tenthPass}
             languages={savedLanguages}
@@ -1937,7 +1890,7 @@ export default function WorkerVerificationPage({
           >
               <div className="mb-4 rounded-md border bg-muted/30 p-3 text-xs leading-relaxed">
                 <strong>Worker profile data notice:</strong> We use your email, location, gender, education/Class 10 status, languages, profile details and any resume you provide to create your worker profile, assess eligibility, match jobs and support applications. Relevant application information may be shared with employers you apply to and recruitment/placement providers for that process. You may request access, correction, erasure where legally permitted, or withdraw consent at{' '}
-                <a className="underline" href="mailto:mukul@safeworkglobal.com?subject=Privacy%20request">mukul@safeworkglobal.com</a>. See the <Link to="/privacy" className="underline">Privacy Notice</Link>.
+                <a className="underline" href="mailto:mukultater@safeworkglobal.com?subject=Privacy%20request">mukultater@safeworkglobal.com</a>. See the <Link to="/privacy" className="underline">Privacy Notice</Link>.
               </div>
               <label className="mb-4 flex items-start gap-2 text-xs">
                 <input type="checkbox" className="mt-0.5" checked={essentialsPrivacyAccepted} disabled={saving} onChange={(event) => setEssentialsPrivacyAccepted(event.target.checked)} />
@@ -1971,7 +1924,6 @@ export default function WorkerVerificationPage({
                     onValueChange={(v) => {
                       const passed = v === 'yes';
                       setTenthPass(passed);
-                      setEcrCategory(ecrFromTenthPass(passed).ecr_category);
                       if (!passed) setEducation('Below 10th');
                       else if (education === 'Below 10th') setEducation('');
                     }}
@@ -1986,17 +1938,7 @@ export default function WorkerVerificationPage({
                       No — below 10th
                     </label>
                   </RadioGroup>
-                  {tenthPass !== null && (
-                    <p className="text-xs text-muted-foreground">
-                      You will be categorised as{' '}
-                      <span className="font-semibold text-foreground">
-                        {tenthPass
-                          ? 'ECNR — no emigration clearance required'
-                          : 'ECR — emigration clearance required'}
-                      </span>
-                      .
-                    </p>
-                  )}
+
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label>Gender *</Label>
@@ -2468,7 +2410,7 @@ export default function WorkerVerificationPage({
                 What you submitted
               </p>
               <KycRecordSummary
-                identity={{ pan: panNumber, aadhaarLast4: aadhaarOnFile, passport: passportNumber, passportExpiry }}
+                identity={{ pan: panNumber, aadhaarLast4: aadhaarOnFile, passport: passportNumber, passportExpiry, passportIssueDate, passportCategory: ecrCategory }}
                 kycDocs={kycDocs}
                 submittedOn={row.kyc_verified_at || row.updated_at}
                 verified={kycStatusValue === 'verified'}
@@ -2530,8 +2472,8 @@ export default function WorkerVerificationPage({
             title={strictIdentityDocs ? 'Complete required identity documents' : 'Identity (KYC)'}
             description={
               strictIdentityDocs
-                ? 'Your skill test is complete. Upload a face photo, PAN, Aadhaar, and a passport that is valid for at least 6 months. You can also add a 10th certificate.'
-                : 'Aadhaar and a face photo are required. PAN, passport, and a 10th certificate can be added now or later.'
+                ? 'Your skill test is complete. Upload a face photo, Aadhaar, and a passport that is valid for at least 6 months. You can also add a 10th certificate.'
+                : 'Aadhaar and a face photo are required. Passport and a 10th certificate can be added now or later.'
             }
             timeEstimate="Takes 5–7 minutes"
             footer={
@@ -2550,7 +2492,7 @@ export default function WorkerVerificationPage({
                       <p className="mt-0.5">
                         {row.kyc_rejection_reason
                           ? row.kyc_rejection_reason
-                          : 'Some details did not match. Please re-check your PAN, Aadhaar and passport photos, then upload clear photos again.'}
+                          : 'Some details did not match. Please re-check your Aadhaar and passport photos, then upload clear photos again.'}
                       </p>
                     </div>
                   </div>
@@ -2560,7 +2502,7 @@ export default function WorkerVerificationPage({
                         Previously submitted — review before re-uploading
                       </p>
                       <KycRecordSummary
-                        identity={{ pan: panNumber, aadhaarLast4: aadhaarOnFile, passport: passportNumber, passportExpiry }}
+                        identity={{ pan: panNumber, aadhaarLast4: aadhaarOnFile, passport: passportNumber, passportExpiry, passportIssueDate, passportCategory: ecrCategory }}
                         kycDocs={kycDocs}
                         submittedOn={row.updated_at}
                         verified={false}
@@ -2579,29 +2521,6 @@ export default function WorkerVerificationPage({
                   Uploading identity documents… Please wait.
                 </div>
               )}
-
-              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="min-w-0 space-y-1.5">
-                  <Label className="inline-flex items-center gap-1">
-                    PAN Number{strictIdentityDocs ? ' *' : ''}
-                    {!strictIdentityDocs ? <PanUploadLaterInfo /> : null}
-                  </Label>
-                  <Input
-                    value={panNumber}
-                    onChange={(e) => setPanNumber(e.target.value.toUpperCase().slice(0, 10))}
-                    placeholder="ABCDE1234F"
-                    maxLength={10}
-                    disabled={saving}
-                  />
-                </div>
-                <KycPhotoField
-                  label="PAN Card Front Photo"
-                  required={strictIdentityDocs}
-                  file={panFile}
-                  disabled={saving}
-                  onChange={setPanFile}
-                />
-              </div>
 
               <div className="space-y-3">
                 <div className="space-y-1.5">
@@ -2666,6 +2585,10 @@ export default function WorkerVerificationPage({
                     />
                   </div>
                   <div className="space-y-1.5">
+                    <Label htmlFor="passport-issue-date">Passport issue date / जारी करने की तारीख{strictIdentityDocs ? ' *' : ''}</Label>
+                    <Input id="passport-issue-date" type="date" className="h-12" value={passportIssueDate} max={todayDateInputValue()} onChange={(e) => setPassportIssueDate(e.target.value)} disabled={saving} />
+                  </div>
+                  <div className="space-y-1.5">
                     <Label>Passport expiry date{strictIdentityDocs ? ' *' : ''}</Label>
                     <Input
                       type="date"
@@ -2682,6 +2605,13 @@ export default function WorkerVerificationPage({
                       <p className="text-[11px] text-destructive">{passportExpiryIssue(passportExpiry)}</p>
                     ) : null}
                   </div>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1"><Label>Passport category / पासपोर्ट श्रेणी</Label><PassportCategoryInfo /></div>
+                  <RadioGroup aria-label="Passport category" value={ecrCategory || ''} onValueChange={setEcrCategory} disabled={saving} className="flex flex-wrap gap-4">
+                    <label className="flex min-h-11 items-center gap-2 text-sm"><RadioGroupItem value="ECR" id="passport-ecr" />ECR</label>
+                    <label className="flex min-h-11 items-center gap-2 text-sm"><RadioGroupItem value="ECNR" id="passport-ecnr" />ECNR / Non-ECR</label>
+                  </RadioGroup>
                 </div>
                 <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
                   <KycPhotoField
@@ -2738,8 +2668,8 @@ export default function WorkerVerificationPage({
                 </p>
               </div>
               <div className="rounded-md border bg-muted/30 p-3 text-xs leading-relaxed" role="note">
-                <strong>Identity data notice:</strong> We collect your Aadhaar number and images, face photo, and any PAN or passport details/documents you provide to verify identity and eligibility and support your job application and placement process. SafeWork staff and service providers assisting with verification may access them; relevant application information may be shared with an employer or recruitment partner for a job you pursue. You can ask us to access, correct, erase data where retention is not legally required, or withdraw consent by emailing{' '}
-                <a className="underline" href="mailto:mukul@safeworkglobal.com?subject=Privacy%20request">mukul@safeworkglobal.com</a>. Withdrawing consent may stop verification or placement steps that rely on these documents. See the <Link to="/privacy" className="underline">Privacy Notice</Link> for more information.
+                <strong>Identity data notice:</strong> We collect your Aadhaar number and images, face photo, and any passport details/documents you provide to verify identity and eligibility and support your job application and placement process. SafeWork staff and service providers assisting with verification may access them; relevant application information may be shared with an employer or recruitment partner for a job you pursue. You can ask us to access, correct, erase data where retention is not legally required, or withdraw consent by emailing{' '}
+                <a className="underline" href="mailto:mukultater@safeworkglobal.com?subject=Privacy%20request">mukultater@safeworkglobal.com</a>. Withdrawing consent may stop verification or placement steps that rely on these documents. See the <Link to="/privacy" className="underline">Privacy Notice</Link> for more information.
               </div>
               <label className="flex items-start gap-2 text-xs cursor-pointer">
                 <input

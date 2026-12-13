@@ -61,7 +61,7 @@ interface Props {
   kycStatus: string;
   kycDocs: KycDocument[];
   paymentRecord: AssessmentPaymentRecord | null;
-  identity: { pan: string; aadhaarLast4: string; passport: string; passportExpiry?: string | null };
+  identity: { pan: string; aadhaarLast4: string; passport: string; passportExpiry?: string | null; passportIssueDate?: string | null; passportCategory?: string | null };
   ecrCategory?: string | null;
   tenthPass?: boolean | null;
   languages?: string[];
@@ -210,7 +210,7 @@ export function KycRecordSummary({
   submittedOn,
   verified,
 }: {
-  identity: { pan: string; aadhaarLast4: string; passport: string; passportExpiry?: string | null };
+  identity: { pan: string; aadhaarLast4: string; passport: string; passportExpiry?: string | null; passportIssueDate?: string | null; passportCategory?: string | null };
   kycDocs: KycDocument[];
   submittedOn: string | null | undefined;
   verified: boolean;
@@ -218,7 +218,6 @@ export function KycRecordSummary({
   return (
     <div className="space-y-4">
       <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-        <Detail label="PAN number" value={maskPan(identity.pan)} mono />
         <Detail
           label="Aadhaar number"
           value={identity.aadhaarLast4 ? `XXXX XXXX ${identity.aadhaarLast4}` : '—'}
@@ -233,6 +232,8 @@ export function KycRecordSummary({
           label="Passport expiry"
           value={identity.passportExpiry ? formatDate(identity.passportExpiry) : '—'}
         />
+        <Detail label="Passport issue date" value={identity.passportIssueDate ? formatDate(identity.passportIssueDate) : '—'} />
+        <Detail label="Passport category" value={identity.passportCategory || '—'} />
         <Detail label={verified ? 'Verified on' : 'Submitted on'} value={formatDate(submittedOn)} />
       </dl>
 
@@ -240,7 +241,7 @@ export function KycRecordSummary({
         <div>
           <SectionLabel>Documents on file</SectionLabel>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {kycDocs.map((doc) => (
+            {kycDocs.filter((doc) => doc.document_type !== 'pan').map((doc) => (
               <DocumentTile key={`${doc.document_type}-${doc.file_url}`} doc={doc} />
             ))}
           </div>
@@ -392,10 +393,6 @@ export default function CompletedStepReview({
                 label="Class 10"
                 value={tenthPass === true ? 'Passed' : tenthPass === false ? 'Not passed' : '—'}
               />
-              <Detail
-                label="ECR category"
-                value={ecrCategory === 'ECNR' ? 'ECNR (no clearance required)' : ecrCategory === 'ECR' ? 'ECR (clearance required)' : '—'}
-              />
               {(() => {
                 const resumeDoc = kycDocs?.find(
                   (d) => d.document_type === 'resume' || d.document_name?.toLowerCase().includes('resume'),
@@ -485,7 +482,7 @@ export default function CompletedStepReview({
                 </p>
                 <p className="mt-1 text-xs text-foreground">
                   {row.kyc_rejection_reason ||
-                    'Some details did not match. Re-check your PAN, Aadhaar and passport photos, then upload clear photos again.'}
+                    'Some details did not match. Re-check your Aadhaar and passport photos, then upload clear photos again.'}
                 </p>
                 <Button size="sm" className="mt-3" onClick={onGoToCurrent}>
                   Re-submit documents

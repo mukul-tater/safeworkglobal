@@ -1,7 +1,6 @@
 import { supabase as supabaseTyped } from '@/integrations/supabase/client';
 import { isValidContactEmail } from '@/lib/workerAuthEmail';
-import { assertValidPassportKyc, parseOptionalPassportKyc } from '@/lib/validations/passport';
-import { validatePAN } from '@/lib/security';
+import { educationIdentityFields, parseJourneyPassport } from '@/lib/validations/passport';
 import type {
   BondTemplate,
   InterviewerAssignment,
@@ -15,7 +14,6 @@ import { getTermsVersion, loadJourneyRules } from '@/lib/journeyRules';
 import {
   QUIZ_QUESTIONS_TO_SHOW,
   VERIFICATION_STAGE_ORDER,
-  ecrFromTenthPass,
   normalizeVerificationStage,
   skillRequiresTradeTest,
 } from '../constants';
@@ -164,16 +162,14 @@ export async function saveEssentials(
   }
 
   const row = await getOrCreateVerification(userId);
-  const ecr = ecrFromTenthPass(input.tenth_pass);
+
 
   const profilePayload = {
     user_id: userId,
     current_city: input.city,
     current_location: [input.city, input.district, input.state].filter(Boolean).join(', '),
     experience_range: input.education_level,
-    tenth_pass_confirmed: ecr.tenth_pass_confirmed,
-    ecr_category: ecr.ecr_category,
-    ecr_status: ecr.ecr_status,
+    ...educationIdentityFields(input.tenth_pass),
     gender: input.gender,
     languages: input.languages,
     worker_profile_notice_version: 'worker-profile-notice-2026-11-29-v1',
@@ -599,7 +595,7 @@ export async function completeMediaStep(userId: string): Promise<WorkerVerificat
 }
 
 /**
- * KYC — Aadhaar is always required. PAN + passport are optional until the skill
+ * KYC — Aadhaar is always required. Passport is optional until the skill
  * test is complete (medical onward), when the worker is asked to fill them in.
  * Stays on the identity stage: an admin must verify KYC before the video
  * interview can be scheduled (admin_verify_worker_kyc advances the stage).
@@ -607,11 +603,12 @@ export async function completeMediaStep(userId: string): Promise<WorkerVerificat
 export async function completeIdentityKyc(
   userId: string,
   opts: {
-    panNumber?: string | null;
     aadhaarNumber: string;
     passportNumber?: string | null;
     passportExpiry?: string | null;
-    requirePanAndPassport?: boolean;
+    requirePassport?: boolean;
+    passportIssueDate?: string | null;
+    passportCategory?: string | null;
     nextStageIfCurrentIdentity?: boolean;
     consentRecordedBy?: string | null;
   },
@@ -622,22 +619,10 @@ export async function completeIdentityKyc(
     throw new Error('Enter your full 12-digit Aadhaar number');
   }
 
-  const pan = (opts.panNumber || '').trim().toUpperCase();
-  if (opts.requirePanAndPassport && !pan) {
-    throw new Error('Enter a valid PAN (e.g. ABCDE1234F)');
-  }
-  if (pan && !validatePAN(pan)) {
-    throw new Error('Enter a valid PAN (e.g. ABCDE1234F)');
-  }
-
-  const passportInput = {
-    number: opts.passportNumber || '',
-    expiry: opts.passportExpiry || '',
-  };
-  if (opts.requirePanAndPassport) {
-    assertValidPassportKyc(passportInput);
-  }
-  const passport = parseOptionalPassportKyc(passportInput);
+  const passport = parseJourneyPassport({
+    number: opts.passportNumber || '', expiry: opts.passportExpiry || '',
+    issueDate: opts.passportIssueDate || '', category: opts.passportCategory || '',
+  }, opts.requirePassport);
 
   const { data: existingWp } = await supabase
     .from('worker_profiles')
@@ -649,11 +634,12 @@ export async function completeIdentityKyc(
   const now = new Date().toISOString();
   const kycPayload = {
     user_id: userId,
-    pan_number: pan || null,
     aadhaar_number: aadhaar,
     aadhaar_last4: aadhaar.slice(-4),
     passport_number: passport.passportNumber,
     passport_expiry: passport.passportExpiry,
+    passport_issue_date: passport.passportIssueDate,
+    ...(passport.hasPassport ? { ecr_category: passport.ecrCategory, ecr_status: passport.ecrStatus } : {}),
     has_passport: passport.hasPassport,
     kyc_status: alreadyVerified ? 'verified' : 'submitted',
     kyc_consent_at: now,

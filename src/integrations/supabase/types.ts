@@ -6369,6 +6369,7 @@ export type Database = {
           open_to_relocation: boolean | null
           pan_number: string | null
           passport_expiry: string | null
+          passport_issue_date: string | null
           passport_number: string | null
           preferred_shift: string | null
           preferred_work_city: string | null
@@ -6427,6 +6428,7 @@ export type Database = {
           open_to_relocation?: boolean | null
           pan_number?: string | null
           passport_expiry?: string | null
+          passport_issue_date?: string | null
           passport_number?: string | null
           preferred_shift?: string | null
           preferred_work_city?: string | null
@@ -6484,6 +6486,7 @@ export type Database = {
           open_to_relocation?: boolean | null
           pan_number?: string | null
           passport_expiry?: string | null
+          passport_issue_date?: string | null
           passport_number?: string | null
           preferred_shift?: string | null
           preferred_work_city?: string | null

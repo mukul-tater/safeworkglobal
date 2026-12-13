@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { isNewOnboardingAccount, onboardingRole, onboardingUserEmail, ONBOARDING_ADMIN_EMAIL } from './onboardingEmail'
 
 test('onboarding notifications go to the requested admin inbox', () => {
-  expect(ONBOARDING_ADMIN_EMAIL).toBe('mukul@safeworkglobal.com')
+  expect(ONBOARDING_ADMIN_EMAIL).toBe('mukultater@safeworkglobal.com')
 })
 test('welcome supports worker employer and partner accounts only', () => {
   expect(['worker', 'employer', 'partner'].map(onboardingRole)).toEqual(['worker', 'employer', 'partner'])

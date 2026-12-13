@@ -30,9 +30,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
       })
     }
 
-    // mukul@ is the address shown on the site; mukultater@ still receives the
-    // same enquiry because mukul@ currently hard-bounces (dead mailbox).
-    const recipients = ['mukul@safeworkglobal.com', 'mukultater@safeworkglobal.com']
+    // Send each enquiry once to the requested contact inbox.
+    const recipients = ['mukultater@safeworkglobal.com']
     let emailed = false
     for (const recipient of recipients) {
       const result = await sendTemplateEmail('contact-enquiry', recipient, {

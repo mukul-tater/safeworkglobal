@@ -126,11 +126,10 @@ export const ORIGINAL_DOCS_READY_NOTICE = {
   titleEn: 'Keep your original documents with you',
   titleHi: 'अपने मूल दस्तावेज़ अपने पास रखें',
   bodyEn:
-    'Keep your original Aadhaar card with you. PAN and passport can be uploaded later — we will ask for them after your skill test is complete.',
+    'Keep your original Aadhaar card with you. Your passport can be uploaded later — we will ask for it after your skill test is complete.',
   bodyHi:
-    'अपना मूल आधार कार्ड अपने पास रखें। पैन और पासपोर्ट बाद में अपलोड कर सकते हैं — कौशल परीक्षा पूरी होने के बाद हम ये माँगेंगे।',
+    'अपना मूल आधार कार्ड अपने पास रखें। पासपोर्ट बाद में अपलोड कर सकते हैं — कौशल परीक्षा पूरी होने के बाद हम यह माँगेंगे।',
   items: [
-    { en: 'Original PAN card', hi: 'मूल पैन कार्ड' },
     { en: 'Original Aadhaar card (Must)', hi: 'मूल आधार कार्ड (अनिवार्य)' },
     { en: 'Original passport', hi: 'मूल पासपोर्ट' },
   ],
@@ -145,9 +144,9 @@ export const PARTNER_TELL_WORKER_DOCS = {
   titleEn: 'These documents should be ready with you',
   titleHi: 'ये दस्तावेज़ आपके पास तैयार होने चाहिए',
   bodyEn:
-    'Your original Aadhaar card should be ready with you. PAN and passport can be uploaded later — we will ask for them after your skill test is complete.',
+    'Your original Aadhaar card should be ready with you. Your passport can be uploaded later — we will ask for it after your skill test is complete.',
   bodyHi:
-    'आपका मूल आधार कार्ड आपके पास तैयार होना चाहिए। पैन और पासपोर्ट बाद में अपलोड कर सकते हैं — कौशल परीक्षा पूरी होने के बाद हम ये माँगेंगे।',
+    'आपका मूल आधार कार्ड आपके पास तैयार होना चाहिए। पासपोर्ट बाद में अपलोड कर सकते हैं — कौशल परीक्षा पूरी होने के बाद हम यह माँगेंगे।',
   continueEn: 'Worker has Aadhaar ready — Continue',
   continueHi: 'वर्कर के पास आधार तैयार है — आगे बढ़ें',
 } as const;
