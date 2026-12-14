@@ -80,4 +80,4 @@
 
 ## 1StopAksh Redirect Crash
 - [ ] Diagnose and fix the reported undefined `toLowerCase` crash immediately after redirect. Blocked: exact error-page path and the affected launch state are not available; controlled successful redirects pass in preview and on the published site, and recorded runtime errors do not contain this crash. The error-page address question is pending; no speculative auth changes were made.
-- [ ] Republish the current version as requested; report scheduling separately from deployment completion.
+- [x] Republish requested for safeworkglobal.com; scheduling confirmed, deployment completion not verified. A refreshed security scan found one informational public job-media listing finding and no critical findings.
