@@ -1,4 +1,5 @@
 # Project Architecture Rules
+- Render pre-journey document notices from the configured items, never fixed array positions, so document removal cannot crash worker or partner onboarding.
 - Journey job detail links carry an allowlisted return path from WorkerKioskContext, so partners return to the same assisted worker and existing route authorization remains authoritative.
 - 1StopAksh payment reporting originates from committed paid transitions, uses stored payment amounts and unique payment references, and exposes admin-only list/retry RPCs; private sender leases prevent concurrent delivery without changing checkout.
 - The admin eMitra list includes submitted or server-verified LSP profiles, so registration-free launches remain visible without fabricating submission dates; existing admin RLS remains authoritative.

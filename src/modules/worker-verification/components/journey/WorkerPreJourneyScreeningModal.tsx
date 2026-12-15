@@ -11,7 +11,6 @@ import {
   ChevronLeft,
   Loader2,
   Info,
-  CreditCard,
   Fingerprint,
   BookOpen,
 } from 'lucide-react';
@@ -341,12 +340,9 @@ export default function WorkerPreJourneyScreeningModal({
               </Alert>
 
               <ul className="space-y-2">
-                {[
-                  { icon: CreditCard, ...docsNotice.items[0] },
-                  { icon: Fingerprint, ...docsNotice.items[1] },
-                  { icon: BookOpen, ...docsNotice.items[2] },
-                ].map((item) => {
-                  const Icon = item.icon;
+                {docsNotice.items.map((item) => {
+                  const isPassport = item.en.toLowerCase().includes('passport');
+                  const Icon = isPassport ? BookOpen : Fingerprint;
                   return (
                     <li
                       key={item.en}
@@ -358,7 +354,7 @@ export default function WorkerPreJourneyScreeningModal({
                       <div>
                         <p className="text-sm font-semibold text-foreground inline-flex items-center gap-1">
                           {item.en}
-                          {item.en.toLowerCase().includes('passport') ? <PassportRequirementInfo /> : null}
+                          {isPassport ? <PassportRequirementInfo /> : null}
                         </p>
                         <HindiText className="mt-0.5 text-sm text-muted-foreground">{item.hi}</HindiText>
                       </div>

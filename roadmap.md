@@ -79,5 +79,6 @@
 - [x] Preserve the selected partner worker on Back from job details; five regression tests and desktop/mobile signed-in browser checks with controlled access fixtures passed, including reload and independent worker return. Real 1StopAksh launch was not replayed; route and ownership guards remain unchanged.
 
 ## 1StopAksh Redirect Crash
-- [ ] Diagnose and fix the reported undefined `toLowerCase` crash immediately after redirect. Blocked: exact error-page path and the affected launch state are not available; controlled successful redirects pass in preview and on the published site, and recorded runtime errors do not contain this crash. The error-page address question is pending; no speculative auth changes were made.
+- [x] Fix the reproduced `/partner/add-worker` crash caused by a removed third document after PAN removal. Browser checks passed for controlled 1StopAksh launch → Add Worker → document notice, reload and mobile declaration continuation; build passed. Authentication and permissions unchanged.
+- [ ] Publish the Add Worker document-notice repair and verify the published page; a real provider session is unavailable, so provider responses are controlled in the browser checks.
 - [x] Republish requested for safeworkglobal.com; scheduling confirmed, deployment completion not verified. A refreshed security scan found one informational public job-media listing finding and no critical findings.
