@@ -80,5 +80,5 @@
 
 ## 1StopAksh Redirect Crash
 - [x] Fix the reproduced `/partner/add-worker` crash caused by a removed third document after PAN removal. Browser checks passed for controlled 1StopAksh launch → Add Worker → document notice, reload and mobile declaration continuation; build passed. Authentication and permissions unchanged.
-- [ ] Publish the Add Worker document-notice repair and verify the published page; a real provider session is unavailable, so provider responses are controlled in the browser checks.
+- [ ] Confirm the scheduled Add Worker repair deployment on safeworkglobal.com. The immediate published-site check still served the old crashing version; preview checks passed. Waiting on deployment completion. A real provider session is unavailable, so provider responses are controlled in browser checks.
 - [x] Republish requested for safeworkglobal.com; scheduling confirmed, deployment completion not verified. A refreshed security scan found one informational public job-media listing finding and no critical findings.
