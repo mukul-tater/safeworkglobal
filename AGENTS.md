@@ -1,4 +1,5 @@
 # Project Architecture Rules
+- 1StopAksh txnData pushes originate from committed worker_verification payment, stage and deployment transitions of 1STOPAKSH-attributed workers, with a unique txn_key per delivery and asynchronous sending, so a push failure can never block or alter a payment.
 - The admin eMitra list includes submitted or server-verified LSP profiles, so registration-free launches remain visible without fabricating submission dates; existing admin RLS remains authoritative.
 - Verified LSP sign-in activates pending centres server-side with a conditional status update, so default activation cannot override concurrent admin suspension or rejection and does not fabricate KYC or registration completion.
 - Resolve eMitra Add Worker access through the shared status/permission helper rather than approval status, so registration bypass does not leave worker creation disabled and admin restrictions remain intact.

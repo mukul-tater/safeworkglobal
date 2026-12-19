@@ -1,6 +1,6 @@
 # 1StopAksh ↔ SafeWork Global eMitra Partner Integration
 
-Status: SafeWork-side partner provisioning/linking, eMitra onboarding, registration/placement matrix and configurable payout tracking are implemented on branch `feature/1stopaksh-emitra-integration`. The direct launch follows the agreed contract: 1StopAksh redirects to `/emitra/?encData=…`, and SafeWork forwards the opaque value to 1StopAksh's `decdata` API for verification (API specification v1.0, 03 December 2026). Payment-success notification back to 1StopAksh is not implemented yet because its callback contract is pending.
+Status: SafeWork-side partner provisioning/linking, eMitra onboarding, registration/placement matrix and configurable payout tracking are implemented on branch `feature/1stopaksh-emitra-integration`. The direct launch follows the agreed contract: 1StopAksh redirects to `/emitra/?encData=…`, and SafeWork forwards the opaque value to 1StopAksh's `decdata` API for verification (API specification v1.0, 03 December 2026). Payment and status updates are pushed back to 1StopAksh's `txnData` endpoint (see “Transaction push to 1StopAksh (txnData)” below).
 
 > **Merge reminder:** When merging `feature/1stopaksh-emitra-integration` into `main`, apply all LSP migrations before deploying: `20261127130000_lsp_nonce_replay_protection_and_weekly_report.sql`, `20261129120000_lsp_portal_access_and_payouts.sql`, and `20261130140000_lsp_sso_identity_linking.sql` (after `20260729100000_lsp_partners.sql`). Configure the agreed encrypted-launch (or OIDC) Edge Function secrets before enabling the 1StopAksh tile.
 
@@ -127,6 +127,46 @@ Set these as Supabase Edge Function secrets for `lsp-sso` in each environment. N
 
 The adapter accepts ID token signing algorithms RS256 and ES256. It requires the operator role, active status and eMitra ID. The provider should return these claims in the ID token or its OIDC UserInfo response. SafeWork uses a verified email/mobile to link a pre-existing partner account; without those, it creates a new partner account under a SafeWork-managed alias. Existing non-partner accounts are not converted automatically.
 
+## Transaction push to 1StopAksh (txnData)
+
+SafeWork POSTs a JSON snapshot to `https://1stopaksh.in/api/safeGlobal/txnData` (override with the `AKSH_TXN_URL` secret) for workers whose eMitra partner is linked to `1STOPAKSH`.
+
+**When:** the trigger `trg_enqueue_aksh_txn` on `worker_verification` creates one delivery per committed change:
+
+| `event` | Fires when |
+|---|---|
+| `service_charge.paid` | `payment_status` becomes `paid` (any payment path) |
+| `worker.stage_changed` | `stage` changes after payment |
+| `worker.deployed` / `worker.undeployed` | `deployed_at` is set / cleared after payment |
+
+Nothing is sent before the worker has paid, or for workers not attributed to a 1StopAksh eMitra.
+
+**Duplicate check:** every request has a unique `txn_key` in the body and in the `X-Idempotency-Key` header. Retries of the same delivery reuse the same key; a payment always uses `SWG-PAY-<payment id>`. 1StopAksh should store `txn_key` and acknowledge a repeat with 2xx or 409 without processing it again.
+
+**Headers:** `Content-Type: application/json`, `X-SafeGlobal-Client-Key` (same `AKSH_CLIENT_KEY` as `decdata`), `X-Idempotency-Key`, `X-SafeGlobal-Timestamp` (Unix seconds) and, when `AKSH_WEBHOOK_SECRET` is set, `X-SafeGlobal-Signature` = hex HMAC-SHA256 of `<timestamp>.<raw body>`.
+
+**Body:** each message is a full snapshot, so the latest message per `worker.safework_worker_id` is the current state.
+
+```json
+{
+  "txn_key": "SWG-PAY-pay_ABC123",
+  "event": "service_charge.paid",
+  "event_at": "2026-12-10T10:00:00Z",
+  "sent_at": "2026-12-10T10:00:02Z",
+  "sub": "AKSH2026SAFE",
+  "source": "safeworkglobal",
+  "kiosk": { "kiosk_id": "…", "aksh_operator_ref": "operator email or mobile:<10 digits>", "partner_code": "…", "center_name": "…", "owner_name": "…", "email": "…", "mobile": "…", "district": "…", "village_city": "…", "safework_partner_id": "uuid" },
+  "worker": { "safework_worker_id": "uuid", "name": "…", "mobile": "…", "email": null, "gender": "…", "district": "…", "state": "…", "job_id": "uuid", "job_title": "Security Guard", "onboarded_at": "…" },
+  "payment": { "type": "service_charge", "status": "paid", "amount": 35400, "currency": "INR", "provider": "razorpay", "payment_id": "pay_ABC123", "order_id": "order_XYZ", "paid_at": "…" },
+  "status": { "current_stage": "trade_test", "kyc_status": "…", "interview_status": "…", "trade_test_status": "…", "medical_status": "…", "visa_status": "…", "ticket_status": "…", "emigration_status": "…", "is_deployed": false, "deployed_at": null, "departure_date": null, "joining_date": null, "contract_expiry_date": null },
+  "time": { "days_onboarding_to_payment": 9, "days_payment_to_deployment": null, "days_onboarding_to_deployment": null, "days_since_deployment": null, "days_contract_remaining": null }
+}
+```
+
+`amount` is the stored charged amount. Missing values are `null`. `kiosk_id` is the eMitra ID SafeWork holds; `decdata` does not supply one, so `aksh_operator_ref` (the email/mobile used at launch) is included for matching. Identity documents, bank details, medical reports and internal login-alias emails are never sent.
+
+**Responses:** 2xx = accepted (a 2xx body with `"success": false` is a failure unless the message says duplicate/already); 409 = already received; 408/429/5xx are retried up to 3 times with backoff; other statuses are recorded as failed. Failed deliveries are retried automatically when later events are sent (up to 10 attempts), and admins can call `admin_retry_aksh_txn_deliveries()`. Delivery state is in `lsp_txn_deliveries` (admin-readable).
+
 ## Weekly report definition
 
 - **Metric:** distinct worker accounts attached to an eMitra partner account during the selected period (`worker_profiles.onboarded_at`).
@@ -176,9 +216,9 @@ For the first report, use a period starting on the agreed go-live date. Existing
 
 ### Payment event callback
 
-1. Provide the 1StopAksh UAT/production callback URL and the event types they expect (at minimum successful worker service-charge payment, if required).
-2. Specify authentication/signature headers, timestamp tolerance, request schema, required SafeWork and 1StopAksh identifiers, response status/body, retry policy and idempotency key.
-3. Confirm whether payment failure/refund/reversal events are also required. The portal currently shows aggregate worker registrations, placements and payout status; a payment callback to 1StopAksh is not yet implemented.
+1. Endpoint agreed: `https://1stopaksh.in/api/safeGlobal/txnData` (implemented, see above). Confirm the UAT URL, that `X-SafeGlobal-Client-Key` (plus optional HMAC signature) is accepted, and the success/duplicate response format.
+2. Confirm 1StopAksh de-duplicates on `txn_key` and whether the payload field names suit their system.
+3. Confirm whether payment failure/refund/reversal events are also required, and whether kiosk ID can be added to the `decdata` response.
 
 ### Operational agreement
 
@@ -194,7 +234,8 @@ For the first report, use a period starting on the agreed go-live date. Existing
 4. Set `AKSH_CLIENT_KEY` (and `AKSH_DECRYPT_URL` for UAT) on `lsp-sso`, and confirm 1StopAksh's button redirects to `/emitra/?encData=…`.
 5. Run the specification's acceptance cases (section 11): valid launch, wrong client key, modified `encData`, wrong subject, bad JWT signature, expired JWT, reused JWT and missing `encData`. Also test first-login account creation, existing partner linking by email, a mobile-only operator, inactive operators and SafeWork-suspended partner accounts.
 6. Register sample workers from at least two kiosk accounts, record a placement, and verify both the LSP portal totals and CSV output.
-7. Agree the report recipient and delivery policy before automating email. Until then, an admin exports and sends the admin report CSV manually; 1StopAksh can also download its own portal CSV.
+7. Apply `20261219120000_aksh_txn_webhook.sql`, deploy `aksh-txn-webhook`, make sure `AKSH_CLIENT_KEY` and `JOURNEY_EMAIL_WEBHOOK_SECRET` are set on it, then complete a test payment for a kiosk-onboarded worker and confirm a `sent` row in `lsp_txn_deliveries`.
+8. Agree the report recipient and delivery policy before automating email. Until then, an admin exports and sends the admin report CSV manually; 1StopAksh can also download its own portal CSV.
 
 ## Code locations
 
@@ -208,6 +249,8 @@ For the first report, use a period starting on the agreed go-live date. Existing
 - `src/modules/lsp/pages/LspSsoStartPage.tsx`, `LspSsoCallbackPage.tsx` and `services/lspSsoProvider.ts` — alternate OIDC redirect flow and provider service.
 - `supabase/functions/lsp-sso/index.ts` — 1StopAksh `decdata` and OIDC adapters, external identity linking and SafeWork session creation.
 - `supabase/functions/_shared/akshLaunch.ts` (+ `.test.ts`) — `decdata` response/error parsing and operator key for the v1.0 contract.
+- `supabase/functions/aksh-txn-webhook/index.ts` and `_shared/akshTxn.ts` (+ `.test.ts`) — txnData snapshot builder, delivery and retries.
+- `supabase/migrations/20261219120000_aksh_txn_webhook.sql` — `lsp_txn_deliveries`, the `worker_verification` trigger and admin retry RPC.
 - `supabase/migrations/20260729100000_lsp_partners.sql` — existing LSP schema and launch contract.
 - `supabase/migrations/20261127130000_lsp_nonce_replay_protection_and_weekly_report.sql` — nonce replay protection and admin reporting RPC.
 - `supabase/migrations/20261129120000_lsp_portal_access_and_payouts.sql` — LSP access mapping, configurable payout ledger and portal report RPCs.
