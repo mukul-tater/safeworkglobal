@@ -6,6 +6,7 @@ import {
   type AkshOperator,
   akshErrorForStatus,
   akshOperatorSubject,
+  akshOperatorSubjects,
   parseAkshVerification,
 } from '../_shared/akshLaunch.ts'
 
@@ -266,8 +267,16 @@ async function consumeEncryptedLaunch(admin: ReturnType<typeof serviceClient>, e
   if (replayError) throw new Error(replayError.code === '23505' ? 'sso_state_expired_or_replayed' : 'sso_replay_check_failed')
 
   // sub is a fixed integration ID, so the operator's email (or mobile, if no email) is the per-user link key.
+  // The contact details 1StopAksh sends can change between launches, so reuse an identity already
+  // linked under either form instead of provisioning a second account.
+  const issuer = env('AKSH_SUB', 'AKSH2026SAFE')
+  const subjects = akshOperatorSubjects(operator)
+  const { data: linked, error: linkedError } = await admin.from('lsp_external_identities')
+    .select('subject').eq('lsp_id', lsp.id).eq('issuer', issuer).in('subject', subjects)
+  if (linkedError) throw new Error('sso_identity_lookup_failed')
+  const linkedSubjects = new Set((linked || []).map((row) => row.subject as string))
   const claims: Json = {
-    sub: akshOperatorSubject(operator),
+    sub: subjects.find((subject) => linkedSubjects.has(subject)) || akshOperatorSubject(operator),
     name: operator.name,
     email: operator.email,
     email_verified: Boolean(operator.email),
@@ -275,8 +284,7 @@ async function consumeEncryptedLaunch(admin: ReturnType<typeof serviceClient>, e
     // Not treated as OTP-verified: it never links to an existing account and only pre-fills registration.
     phone_verified: false,
   }
-  const issuer = env('AKSH_SUB', 'AKSH2026SAFE')
-  const identity = await provisionOrResolveIdentity(admin, lsp.id, issuer, claims, 'encrypted_launch_login', false)
+  const identity = await provisionOrResolveIdentity(admin, lsp.id, issuer, claims, 'encrypted_launch_login', false, false)
   if (identity.createdNow) await triggerWelcomeEmail(identity.userId)
   const session = await createSession(admin, identity.authEmail)
   return {
@@ -320,6 +328,9 @@ async function provisionOrResolveIdentity(
   claims: Json,
   loginReason = 'oidc_login',
   requireOperatorClaims = true,
+  // Only OIDC email_verified is proof of ownership. 1StopAksh launch details are not, so a
+  // launch must never attach itself to an existing SafeWork account by email.
+  allowEmailAccountLink = true,
 ) {
   const subject = String(claims.sub)
   const emitraId = scalarClaim(claims, env('LSP_OIDC_EMITRA_ID_CLAIM', 'emitra_id')) || null
@@ -355,7 +366,7 @@ async function provisionOrResolveIdentity(
     await admin.from('lsp_external_identities').update({ last_login_at: new Date().toISOString() }).eq('id', mapped.id)
   } else {
     let existingPartnerId: string | null = null
-    if (email && emailVerified) {
+    if (email && emailVerified && allowEmailAccountLink) {
       const { data: profile } = await admin.from('profiles').select('id').ilike('email', email).maybeSingle()
       if (profile?.id) {
         const { data: role } = await admin.from('user_roles').select('role').eq('user_id', profile.id).maybeSingle()

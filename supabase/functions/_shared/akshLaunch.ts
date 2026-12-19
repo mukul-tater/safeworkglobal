@@ -83,3 +83,13 @@ export function parseAkshVerification(body: unknown, expectedSub: string): AkshO
 export function akshOperatorSubject(operator: AkshOperator): string {
   return operator.email || `mobile:${operator.mobile}`
 }
+
+/**
+ * Every subject form this operator may already be linked under, primary form first.
+ * Lets a launch that now carries an email find an identity first linked by mobile only.
+ */
+export function akshOperatorSubjects(operator: AkshOperator): string[] {
+  const subjects = [akshOperatorSubject(operator)]
+  if (operator.email && operator.mobile) subjects.push(`mobile:${operator.mobile}`)
+  return subjects
+}

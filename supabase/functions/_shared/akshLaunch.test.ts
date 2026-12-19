@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { akshErrorForStatus, akshOperatorSubject, normalizeAkshMobile, parseAkshVerification } from './akshLaunch.ts'
+import { akshErrorForStatus, akshOperatorSubject, akshOperatorSubjects, normalizeAkshMobile, parseAkshVerification } from './akshLaunch.ts'
 
 const SUB = 'AKSH2026SAFE'
 
@@ -47,4 +47,10 @@ test('error responses map to SafeWork codes', () => {
   assert.equal(akshErrorForStatus(401, { success: false, message: 'Verification failed.' }), 'sso_verification_failed')
   assert.equal(akshErrorForStatus(422, { success: false, message: 'Invalid request data.' }), 'sso_encrypted_payload_invalid')
   assert.equal(akshErrorForStatus(500, null), 'sso_provider_unavailable')
+})
+
+test('subject candidates include the mobile form when both contacts are present', () => {
+  assert.deepEqual(akshOperatorSubjects({ name: 'A', email: 'x@y.in', mobile: '9876543210' }), ['x@y.in', 'mobile:9876543210'])
+  assert.deepEqual(akshOperatorSubjects({ name: 'A', email: '', mobile: '9876543210' }), ['mobile:9876543210'])
+  assert.deepEqual(akshOperatorSubjects({ name: 'A', email: 'x@y.in', mobile: '' }), ['x@y.in'])
 })

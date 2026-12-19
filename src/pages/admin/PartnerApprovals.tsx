@@ -49,12 +49,27 @@ export default function PartnerApprovals() {
 
   const fetchRows = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("partner_profiles")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (error) toast.error(error.message);
-    else setRows((data || []).filter(isAdminEmitraVisible));
+    // Filter server-side and page through results: empty signup rows would otherwise
+    // fill the API's row cap and push older registered centres out of the list.
+    const PAGE_SIZE = 1000;
+    const all: Partner[] = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data, error } = await supabase
+        .from("partner_profiles")
+        .select("*")
+        .or("submitted_at.not.is.null,and(lsp_verified_at.not.is.null,source_lsp_id.not.is.null)")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      if (error) {
+        toast.error(error.message);
+        setLoading(false);
+        return;
+      }
+      all.push(...((data || []) as Partner[]));
+      if (!data || data.length < PAGE_SIZE) break;
+    }
+    setRows(all.filter(isAdminEmitraVisible));
     setLoading(false);
   };
 
