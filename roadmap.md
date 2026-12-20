@@ -84,7 +84,9 @@
 - [x] Republish requested for safeworkglobal.com; scheduling confirmed, deployment completion not verified. A refreshed security scan found one informational public job-media listing finding and no critical findings.
 
 ## Registration and Worker Account Controls
-- [ ] Format onboarding registration dates in human-readable India time and deploy the email update.
-- [ ] Make worker password reset accessible from the initial sign-in screen and verify recovery entry points.
-- [ ] Add server-enforced creator-only eMitra soft deletion, retaining accounts/uploads and hiding removed workers from centre lists.
-- [ ] Verify ownership restrictions, soft-delete/restore behavior and affected screens.
+- [x] Format onboarding registration dates in human-readable India time; five email tests passed and email-onboarding redeployed.
+- [x] Make worker password reset accessible from the initial sign-in screen; browser checks passed for the dialog, controlled recovery request and invalid-link rejection.
+- [x] Add server-enforced creator-only eMitra soft deletion, retaining accounts/uploads and hiding removed workers from centre lists; three action tests passed.
+- [x] Verify creator archive/restore, list and journey-access exclusion, account preservation and unrelated-worker rejection in a rolled-back live transaction. Controlled partner UI checks passed for cancel, confirmation, removal, reload and mobile; no real worker was removed.
+- [ ] Confirm real password-reset email delivery and successful password change. Waiting on a worker receiving and using a recovery link; checks used a controlled email response.
+- [ ] Publish the worker account-control screen changes. Waiting on publishing approval; email function and archive rules are already deployed.
