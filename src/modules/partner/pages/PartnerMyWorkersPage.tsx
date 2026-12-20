@@ -10,6 +10,7 @@ import { PARTNER_ADD_WORKER_PATH, CREATED_BY_PARTNER_LABEL, partnerCanAddWorkers
 import { useCurrentPartner } from "../hooks/useCurrentPartner";
 import { loadWorkerJourneyProgress, type WorkerJourneyProgress } from "../lib/workerProfileProgress";
 import WorkerProfileCompletionBar from "../components/WorkerProfileCompletionBar";
+import SoftDeleteWorkerButton from '@/modules/emitra/components/SoftDeleteWorkerButton';
 
 type WorkerRow = {
   user_id: string;
@@ -126,9 +127,12 @@ export default function PartnerMyWorkersPage() {
                   )}
                   <WorkerProfileCompletionBar progress={w.journey} />
                 </div>
+                <div className="flex flex-wrap gap-2">
                 <Button asChild size="sm" variant="outline">
                   <Link to={partnerWorkerJourneyPath(w.user_id)}>Continue GCC</Link>
                 </Button>
+                <SoftDeleteWorkerButton workerId={w.user_id} name={w.full_name || 'Worker'} onRemoved={() => setRows(current => current.filter(row => row.user_id !== w.user_id))} />
+                </div>
               </div>
             </Card>
           ))}

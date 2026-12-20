@@ -407,6 +407,17 @@ export default function WorkerLoginPage() {
                     idPrefix="worker"
                     submitButtonId={method === 'mobile' ? WORKER_OTP_RECAPTCHA_BTN_ID : undefined}
                   />
+                  <ForgotPasswordControl
+                    loginPath="/worker/login"
+                    initialIdentifier={method === 'email' ? email : mobile}
+                    title="Reset your password"
+                    description="Enter the email or mobile on your own worker account. A real email gets a reset link. A mobile-only account gets an SMS code."
+                    identifierLabel="Email or mobile"
+                    identifierPlaceholder="you@example.com or 10-digit mobile"
+                    identifierType="text"
+                    resolveAuthEmail={resolveWorkerAuthEmail}
+                    className="mt-4 text-center"
+                  />
                 </>
               )}
 

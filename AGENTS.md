@@ -1,4 +1,5 @@
 # Project Architecture Rules
+- eMitra worker removal uses creator-validated archive markers, not account or storage deletion; assisted lists and journey access exclude those markers while independent worker access remains intact.
 - Render pre-journey document notices from the configured items, never fixed array positions, so document removal cannot crash worker or partner onboarding.
 - Journey job detail links carry an allowlisted return path from WorkerKioskContext, so partners return to the same assisted worker and existing route authorization remains authoritative.
 - 1StopAksh payment reporting originates from committed paid transitions, uses stored payment amounts and unique payment references, and exposes admin-only list/retry RPCs; private sender leases prevent concurrent delivery without changing checkout.

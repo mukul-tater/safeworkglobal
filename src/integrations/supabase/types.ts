@@ -801,6 +801,39 @@ export type Database = {
           },
         ]
       }
+      emitra_worker_archives: {
+        Row: {
+          archived: boolean
+          partner_user_id: string
+          record_type: string
+          updated_at: string
+          worker_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived?: boolean
+          partner_user_id: string
+          record_type: string
+          updated_at?: string
+          worker_id: string
+        }
+        Update: {
+          archived?: boolean
+          partner_user_id?: string
+          record_type?: string
+          updated_at?: string
+          worker_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "emitra_worker_archives_partner_user_id_fkey"
+            columns: ["partner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       employer_company_info: {
         Row: {
           bio: string | null
@@ -7934,6 +7967,14 @@ export type Database = {
           wallet_available: number
           wallet_pending: number
         }[]
+      }
+      emitra_set_worker_archived: {
+        Args: {
+          p_archived?: boolean
+          p_record_type?: string
+          p_worker_id: string
+        }
+        Returns: undefined
       }
       employer_field_map: {
         Args: { p_org: string }

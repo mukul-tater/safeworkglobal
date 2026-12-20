@@ -13,11 +13,13 @@ import { getPartnerProfile, getPartnerWorkers, isPartnerOperational } from '../s
 import { WORKER_SKILLS, WORKER_STATUS_LABELS, WORKER_STATUSES } from '../config/constants';
 import type { PartnerWorker } from '../types/emitra.types';
 import { MIGRATION_CATEGORY_LABELS } from '../config/constants';
+import SoftDeleteWorkerButton from '../components/SoftDeleteWorkerButton';
 
 export default function EmitraWorkersPage() {
   const { user } = useAuth();
   const [workers, setWorkers] = useState<PartnerWorker[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [skill, setSkill] = useState('all');
   const [status, setStatus] = useState('all');
@@ -28,6 +30,9 @@ export default function EmitraWorkersPage() {
   useEffect(() => {
     if (!user) return;
     (async () => {
+      setLoading(true);
+      setError('');
+      try {
       const p = await getPartnerProfile(user.id);
       if (!p || !(await isPartnerOperational(p))) {
         setLoading(false);
@@ -38,7 +43,12 @@ export default function EmitraWorkersPage() {
         state: stateFilter, district: districtFilter,
       });
       setWorkers(list);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not load workers. Please try again.');
+        setWorkers([]);
+      } finally {
       setLoading(false);
+      }
     })();
   }, [user, search, skill, status, passport, stateFilter, districtFilter]);
 
@@ -102,6 +112,8 @@ export default function EmitraWorkersPage() {
 
       {loading ? (
         <p className="text-center py-12 text-muted-foreground">Loading…</p>
+      ) : error ? (
+        <Card role="alert" className="p-8 text-center text-sm text-destructive">{error}</Card>
       ) : workers.length === 0 ? (
         <Card className="p-12 text-center">
           <Users className="h-12 w-12 mx-auto mb-3 opacity-30" />
@@ -125,9 +137,12 @@ export default function EmitraWorkersPage() {
                     {w.passport_available && ' · Passport ✓'}
                   </p>
                 </div>
+                <div className="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" asChild>
                   <Link to={`/emitra/workers/${w.id}`}><Eye className="h-4 w-4 mr-1" /> View Profile</Link>
                 </Button>
+                <SoftDeleteWorkerButton workerId={w.id} name={w.full_name || 'Worker'} recordType="legacy" onRemoved={() => setWorkers(current => current.filter(row => row.id !== w.id))} />
+                </div>
               </div>
             </Card>
           ))}

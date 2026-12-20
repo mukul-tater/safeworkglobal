@@ -82,3 +82,9 @@
 - [x] Fix the reproduced `/partner/add-worker` crash caused by a removed third document after PAN removal. Browser checks passed for controlled 1StopAksh launch → Add Worker → document notice, reload and mobile declaration continuation; build passed. Authentication and permissions unchanged.
 - [ ] Confirm the scheduled Add Worker repair deployment on safeworkglobal.com. The immediate published-site check still served the old crashing version; preview checks passed. Waiting on deployment completion. A real provider session is unavailable, so provider responses are controlled in browser checks.
 - [x] Republish requested for safeworkglobal.com; scheduling confirmed, deployment completion not verified. A refreshed security scan found one informational public job-media listing finding and no critical findings.
+
+## Registration and Worker Account Controls
+- [ ] Format onboarding registration dates in human-readable India time and deploy the email update.
+- [ ] Make worker password reset accessible from the initial sign-in screen and verify recovery entry points.
+- [ ] Add server-enforced creator-only eMitra soft deletion, retaining accounts/uploads and hiding removed workers from centre lists.
+- [ ] Verify ownership restrictions, soft-delete/restore behavior and affected screens.

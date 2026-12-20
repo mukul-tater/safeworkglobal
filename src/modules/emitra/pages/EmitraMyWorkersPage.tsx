@@ -12,6 +12,7 @@ import { partnerWorkerJourneyPath } from '@/modules/partner/lib/partnerAssistedW
 import { loadWorkerJourneyProgress, type WorkerJourneyProgress } from '@/modules/partner/lib/workerProfileProgress';
 import WorkerProfileCompletionBar from '@/modules/partner/components/WorkerProfileCompletionBar';
 import { emitraNavGroups, emitraProfileMenu } from '../config/emitraNav';
+import SoftDeleteWorkerButton from '../components/SoftDeleteWorkerButton';
 
 type WorkerRow = {
   user_id: string; primary_work_type: string | null; current_location: string | null;
@@ -164,9 +165,12 @@ function Inner() {
                   )}
                   <WorkerProfileCompletionBar progress={w.journey} />
                 </div>
+                <div className="flex flex-wrap gap-2">
                 <Button asChild size="sm" variant="outline">
                   <Link to={partnerWorkerJourneyPath(w.user_id)}>Continue GCC</Link>
                 </Button>
+                <SoftDeleteWorkerButton workerId={w.user_id} name={w.profile?.full_name || w.full_name || 'Worker'} onRemoved={() => setRows(current => current.filter(row => row.user_id !== w.user_id))} />
+                </div>
               </div>
             </Card>
           ))}

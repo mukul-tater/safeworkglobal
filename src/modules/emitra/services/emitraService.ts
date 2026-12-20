@@ -367,11 +367,15 @@ export async function getPartnerWorkers(
   partnerProfileId: string,
   filters: WorkerFilters = {}
 ): Promise<PartnerWorker[]> {
+  const { data: archives, error: archiveError } = await supabase.from('emitra_worker_archives')
+    .select('worker_id').eq('record_type', 'legacy').eq('archived', true);
+  if (archiveError) throw archiveError;
   let query = supabase
     .from('partner_workers')
     .select('*')
     .eq('partner_profile_id', partnerProfileId)
     .order('created_at', { ascending: false });
+  if (archives?.length) query = query.not('id', 'in', `(${archives.map(row => row.worker_id).join(',')})`);
 
   if (filters.skill && filters.skill !== 'all') query = query.eq('skill', filters.skill);
   if (filters.state && filters.state !== 'all') query = query.eq('state', filters.state);
@@ -396,6 +400,10 @@ export async function getPartnerWorkers(
 }
 
 export async function getWorkerById(workerId: string): Promise<PartnerWorker | null> {
+  const { data: archive, error: archiveError } = await supabase.from('emitra_worker_archives')
+    .select('worker_id').eq('worker_id', workerId).eq('record_type', 'legacy').eq('archived', true).maybeSingle();
+  if (archiveError) throw archiveError;
+  if (archive) return null;
   const { data } = await supabase
     .from('partner_workers')
     .select('*')

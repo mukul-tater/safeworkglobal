@@ -30,9 +30,12 @@ export default function EmitraWorkerDetailPage() {
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const load = async () => {
     if (!workerId || !user) return;
+    setError('');
+    try {
     const w = await getWorkerById(workerId);
     if (!w) {
       navigate('/emitra/workers');
@@ -47,7 +50,11 @@ export default function EmitraWorkerDetailPage() {
     setHistory(await getWorkerStatusHistory(workerId));
     if (w.photo_url) setPhotoUrl(await getSignedMediaUrl(w.photo_url));
     if (w.video_url) setVideoUrl(await getSignedMediaUrl(w.video_url));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load this worker. Please try again.');
+    } finally {
     setLoading(false);
+    }
   };
 
   useEffect(() => { load(); }, [workerId, user, navigate]);
@@ -65,10 +72,10 @@ export default function EmitraWorkerDetailPage() {
     await load();
   };
 
-  if (loading || !worker) {
+  if (loading || !worker || error) {
     return (
       <DashboardLayout navGroups={emitraNavGroups} portalLabel="E-Mitra Portal" portalName="SafeWork Global" profileMenuItems={emitraProfileMenu}>
-        <div className="py-12 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>
+        {error ? <Card role="alert" className="p-8 text-destructive">{error}</Card> : <div className="py-12 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>}
       </DashboardLayout>
     );
   }

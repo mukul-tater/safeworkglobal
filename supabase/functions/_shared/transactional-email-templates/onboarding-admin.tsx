@@ -1,7 +1,7 @@
 import * as React from 'npm:react@18.3.1'
 import { Body, Button, Container, Head, Heading, Html, Preview, Text } from 'npm:@react-email/components@0.0.22'
 import type { TemplateEntry } from './registry.ts'
-import { ONBOARDING_ADMIN_EMAIL } from '../onboardingEmail.ts'
+import { ONBOARDING_ADMIN_EMAIL, formatRegistrationDate } from '../onboardingEmail.ts'
 
 interface Props { name?: string; role?: string; email?: string; phone?: string; createdAt?: string }
 const Email = ({ name, role = 'worker', email, phone, createdAt }: Props) => (
@@ -10,7 +10,7 @@ const Email = ({ name, role = 'worker', email, phone, createdAt }: Props) => (
     <Body style={main}><Container style={container}>
       <Text style={brand}>SafeWorkGlobal</Text>
       <Heading style={heading}>New {role} account</Heading>
-      <Text style={text}>Name: {name || 'Not provided'}<br />Account type: {role}<br />Email: {email || 'Phone-only account'}<br />Phone: {phone || 'Not provided'}<br />Registered: {createdAt || 'Not provided'}</Text>
+      <Text style={text}>Name: {name || 'Not provided'}<br />Account type: {role}<br />Email: {email || 'Phone-only account'}<br />Phone: {phone || 'Not provided'}<br />Registered: {formatRegistrationDate(createdAt)}</Text>
       <Button href="https://safeworkglobal.com/admin/users" style={button}>View users</Button>
     </Container></Body>
   </Html>
