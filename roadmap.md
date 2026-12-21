@@ -90,3 +90,7 @@
 - [x] Verify creator archive/restore, list and journey-access exclusion, account preservation and unrelated-worker rejection in a rolled-back live transaction. Controlled partner UI checks passed for cancel, confirmation, removal, reload and mobile; no real worker was removed.
 - [ ] Confirm real password-reset email delivery and successful password change. Waiting on a worker receiving and using a recovery link; checks used a controlled email response.
 - [ ] Publish the worker account-control screen changes. Waiting on publishing approval; email function and archive rules are already deployed.
+
+## UAE Marble Recruitment
+- [ ] Add Marble Mason and Marble Finisher in Dubai / Sharjah with 30 openings each and ₹35,400 service charge; preserve existing UAE jobs.
+- [ ] Keep advertised AED salary and unspecified experience/pay period accurate; verify browsing, details and Back to Jobs.
