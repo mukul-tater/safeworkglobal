@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { jobBrowseCategory } from './jobBrowseCategory';
+import { withPayPeriod } from './jobSalaryUtils';
 
 const affectedTrades = [
   ['MIG Welder', 'Welder', 'MIG Welder'],
@@ -27,4 +28,17 @@ for (const [title, saved, expected] of affectedTrades) {
 
 test('non-UAE listings retain their saved categories', () => {
   assert.equal(jobBrowseCategory('Welder', '', 'Europe', 'Manufacturing'), 'Manufacturing');
+});
+
+for (const title of ['Marble Mason', 'Marble Finisher']) {
+  test(`${title} appears under the UAE marble trade`, () => {
+    assert.equal(jobBrowseCategory(title, '', 'UAE', 'Masonry'), 'Mason (tiles/marble)');
+  });
+}
+
+test('an explicitly unspecified marble salary period stays unspecified', () => {
+  const pay = 'AED 1,600–2,000 (pay period not specified)';
+  assert.equal(withPayPeriod(pay), pay);
+  assert.equal(withPayPeriod('AED 1,600–2,000 per month'), 'AED 1,600–2,000 per month');
+  assert.equal(withPayPeriod('AED 1,600–2,000'), 'AED 1,600–2,000 per month');
 });

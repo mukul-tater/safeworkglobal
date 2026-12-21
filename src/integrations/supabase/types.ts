@@ -1896,7 +1896,7 @@ export type Database = {
           custom_fields: Json | null
           description: string
           employer_id: string
-          experience_level: string
+          experience_level: string | null
           expires_at: string | null
           first_published_at: string | null
           hidden_from_public: boolean
@@ -1955,7 +1955,7 @@ export type Database = {
           custom_fields?: Json | null
           description: string
           employer_id: string
-          experience_level: string
+          experience_level?: string | null
           expires_at?: string | null
           first_published_at?: string | null
           hidden_from_public?: boolean
@@ -2013,7 +2013,7 @@ export type Database = {
           custom_fields?: Json | null
           description?: string
           employer_id?: string
-          experience_level?: string
+          experience_level?: string | null
           expires_at?: string | null
           first_published_at?: string | null
           hidden_from_public?: boolean

@@ -92,7 +92,7 @@ export const UAE_LISTED_JOB_MATCHERS: Array<{ job: UaeListedJob; needles: string
   { job: 'MIG Welder', needles: ['mig welder', 'mig welding', 'mag welder'] },
   { job: 'TIG Welder', needles: ['tig welder', 'tig welding'] },
   { job: 'Mason (bricks/plaster)', needles: ['mason (bricks/plaster)', 'bricks/plaster', 'brick mason', 'plaster mason', 'block & plaster', 'block plaster', 'brick and plaster'] },
-  { job: 'Mason (tiles/marble)', needles: ['mason (tiles/marble)', 'tiles/marble', 'tile mason', 'tile fixer', 'marble mason', 'granite mason', 'marble / granite', 'marble/granite'] },
+  { job: 'Mason (tiles/marble)', needles: ['mason (tiles/marble)', 'tiles/marble', 'tile mason', 'tile fixer', 'marble mason', 'marble finisher', 'granite mason', 'marble / granite', 'marble/granite'] },
   { job: 'Cleaner (Female)', needles: ['cleaner (female)', 'female cleaner', 'lady cleaner'] },
   { job: 'Cleaner (Male)', needles: ['cleaner (male)', 'male cleaner', 'cleaner', 'housekeeping', 'janitor'] },
   { job: 'Warehouse Helper', needles: ['warehouse helper', 'supermarket helper', 'warehouse/supermarket', 'general labour - warehouse', 'warehouse'] },

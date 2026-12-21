@@ -119,7 +119,7 @@ interface JobData {
   job_type: string;
   status: string;
   employer_id: string;
-  experience_level: string;
+  experience_level: string | null;
   benefits: string | null;
   requirements: string | null;
   responsibilities: string | null;
@@ -644,7 +644,7 @@ export default function JobDetail() {
           },
         }
       : {}),
-    "experienceRequirements": job.experience_level,
+    "experienceRequirements": job.experience_level || undefined,
     "responsibilities": responsibilities.join('. ') || undefined,
     "skills": job.job_skills?.map(s => s.skill_name).join(', ') || undefined
   };
@@ -671,7 +671,7 @@ export default function JobDetail() {
                 <CardContent className="p-6">
                   <div className="flex flex-wrap gap-2 mb-4">
                     <Badge variant="outline">{job.job_type.replace('_', ' ')}</Badge>
-                    <Badge variant="outline">{job.experience_level}</Badge>
+                    {job.experience_level && <Badge variant="outline">{job.experience_level}</Badge>}
                     {job.visa_sponsorship && (
                       <Badge className="bg-success/10 text-success border-success/20">
                         <Shield className="h-3 w-3 mr-1" />
@@ -1006,7 +1006,7 @@ export default function JobDetail() {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Experience Level</span>
-                    <span className="font-medium">{job.experience_level}</span>
+                    <span className="font-medium">{job.experience_level || 'Not specified'}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Location</span>

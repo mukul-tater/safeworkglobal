@@ -204,6 +204,13 @@
       "when": 1797750646142,
       "tag": "0028_emitra_creator_soft_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797869830701,
+      "tag": "0029_allow_unspecified_job_experience",
+      "breakpoints": true
     }
   ]
 }

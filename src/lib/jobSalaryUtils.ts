@@ -95,7 +95,7 @@ const PAY_PERIOD_RE =
 export function withPayPeriod(text: string, periodLabel = 'per month'): string {
   const trimmed = text.trim();
   const period = periodLabel.trim();
-  if (!trimmed || !period || PAY_PERIOD_RE.test(trimmed)) return trimmed;
+  if (!trimmed || !period || PAY_PERIOD_RE.test(trimmed) || /pay period (?:not specified|unspecified)/i.test(trimmed)) return trimmed;
   return `${trimmed} ${period}`;
 }
 

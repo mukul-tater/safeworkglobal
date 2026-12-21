@@ -92,5 +92,5 @@
 - [ ] Publish the worker account-control screen changes. Waiting on publishing approval; email function and archive rules are already deployed.
 
 ## UAE Marble Recruitment
-- [ ] Add Marble Mason and Marble Finisher in Dubai / Sharjah with 30 openings each and ₹35,400 service charge; preserve existing UAE jobs.
-- [ ] Keep advertised AED salary and unspecified experience/pay period accurate; verify browsing, details and Back to Jobs.
+- [x] Add active Marble Mason and Marble Finisher in Dubai / Sharjah with 30 openings each and ₹35,400 service charge; catalog grew from 37 to 39 and the original 37-row hash is unchanged.
+- [x] Keep advertised AED salary and unspecified experience/pay period accurate; 18 tests and real-data desktop/mobile browsing, details, reload and Back to Jobs checks passed. Frontend matching changes need publishing; no application or payment was made.
