@@ -1,5 +1,6 @@
 import { SKILL_MEDIA_LINK_SECONDS } from '@/lib/workerSkillMedia';
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2, FileText, Download } from "lucide-react";
 
@@ -23,9 +24,14 @@ function labelOf(path: string) {
 }
 
 async function listRecursive(bucket: string, prefix: string, depth = 0): Promise<string[]> {
-  if (depth > 5) return [];
-  const { data, error } = await supabase.storage.from(bucket).list(prefix, { limit: 200 });
-  if (error || !data) return [];
+  if (depth > 10) throw new Error('Could not load nested uploaded files');
+  const data: { name: string; id: string | null }[] = [];
+  for (;;) {
+    const response = await supabase.storage.from(bucket).list(prefix, { limit: 200, offset: data.length, sortBy: { column: 'name', order: 'asc' } });
+    if (response.error) throw new Error('Could not load uploaded files');
+    if (!response.data?.length) break;
+    data.push(...response.data);
+  }
   const out: string[] = [];
   for (const entry of data) {
     const full = `${prefix}/${entry.name}`;
@@ -36,36 +42,23 @@ async function listRecursive(bucket: string, prefix: string, depth = 0): Promise
 }
 
 export default function AdminUserMediaSection({ userId }: { userId: string }) {
-  const [items, setItems] = useState<MediaItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    setItems(null);
-    setError(null);
-    (async () => {
-      try {
-        const all: MediaItem[] = [];
-        for (const bucket of BUCKETS) {
-          const paths = await listRecursive(bucket, userId);
-          if (!paths.length) continue;
-          const { data } = await supabase.storage.from(bucket).createSignedUrls(paths, bucket === 'worker-videos' ? SKILL_MEDIA_LINK_SECONDS : SIGNED_URL_SECONDS);
-          (data || []).forEach((s, i) => {
-            if (s.signedUrl) all.push({ bucket, path: paths[i], url: s.signedUrl, kind: kindOf(paths[i]) });
-          });
-        }
-        if (!cancelled) setItems(all);
-      } catch (e: any) {
-        if (!cancelled) setError(e?.message || "Could not load media");
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [userId]);
+  const query = useQuery({ queryKey: ['admin-worker-media', userId], queryFn: async () => {
+    const groups = await Promise.all(BUCKETS.map(async (bucket) => {
+      const paths = await listRecursive(bucket, userId);
+      if (!paths.length) return [];
+      const { data, error } = await supabase.storage.from(bucket).createSignedUrls(paths, bucket === 'worker-videos' ? SKILL_MEDIA_LINK_SECONDS : SIGNED_URL_SECONDS);
+      if (error || data?.some((entry) => entry.error || !entry.signedUrl)) throw new Error('Could not open uploaded files');
+      return (data || []).map((entry, i) => ({ bucket, path: paths[i], url: entry.signedUrl, kind: kindOf(paths[i]) }));
+    }));
+    return groups.flat() as MediaItem[];
+  } });
+  const items = query.data || null;
+  const error = query.isError ? 'Could not load uploaded files.' : null;
 
   return (
     <div className="border-t pt-4">
       <h4 className="font-semibold mb-3 text-sm">Documents & Media</h4>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && <div><p className="text-sm text-destructive">{error}</p><Button variant="outline" onClick={() => void query.refetch()}>Retry media</Button></div>}
       {!items && !error && (
         <p className="text-sm text-muted-foreground flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>
       )}

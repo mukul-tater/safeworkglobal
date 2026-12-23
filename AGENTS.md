@@ -20,3 +20,6 @@
 - Journey email trade labels prefer the applied job title over the stored quiz skill bucket, so stage and assessment emails cannot misrepresent the selected job.
 - New-account emails are triggered after committed role assignment through a secret-protected feature function with account-based idempotency, so every signup path is covered without altering authentication or replaying existing accounts; never add email queues or email-state tables.
 - Worker journey passport category is explicitly collected with passport evidence, independently of education; PAN is omitted from new KYC writes so historical identity data is preserved.
+
+- Admin Workers and Users share the same worker-ID-keyed full-profile view, so contact, source, records and media do not diverge between entry points.
+- Consolidated admin job editing reuses the existing job and quiz editors; resolve papers like the worker journey and confirm shared-paper impact before writes, so management does not create independent test banks accidentally.

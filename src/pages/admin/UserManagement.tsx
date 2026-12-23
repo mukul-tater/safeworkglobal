@@ -1,3 +1,4 @@
+import { AdminWorkerProfileDialog } from "@/components/admin/AdminWorkerProfile";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { adminNavGroups, adminProfileMenu } from "@/config/adminNav";
 import { useState, useEffect } from "react";
@@ -148,6 +149,7 @@ export default function UserManagement() {
   const [searchQuery, setSearchQuery] = useState("");
   const [kindFilter, setKindFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [fullWorker, setFullWorker] = useState<User | null>(null);
   const [viewUser, setViewUser] = useState<User | null>(null);
   const [viewProfile, setViewProfile] = useState<any>(null);
   const [viewMedia, setViewMedia] = useState<UserMediaItem[]>([]);
@@ -257,6 +259,7 @@ export default function UserManagement() {
   };
 
   const handleViewUser = async (user: User) => {
+    if (user.role === "worker") { setFullWorker(user); return; }
     setViewUser(user);
     setViewProfile(null);
     setViewMedia([]);
@@ -583,6 +586,7 @@ export default function UserManagement() {
         </DialogContent>
       </Dialog>
 
+      <AdminWorkerProfileDialog workerId={fullWorker?.id || null} name={fullWorker?.full_name || undefined} onClose={() => setFullWorker(null)} />
       {/* View User Dialog */}
       <Dialog open={!!viewUser} onOpenChange={() => setViewUser(null)}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">

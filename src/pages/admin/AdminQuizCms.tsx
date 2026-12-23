@@ -1,3 +1,7 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { adminRecords } from "@/lib/adminRecords";
+import { adminJobQuizPaper, quizAnswerProblem } from "@/lib/adminJobQuiz";
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { adminNavGroups, adminProfileMenu } from '@/config/adminNav';
@@ -66,9 +70,19 @@ const emptyDraft = (sort: number): Draft => ({
   active: true,
 });
 
-export default function AdminQuizCms() {
+function EmbeddedLayout({ children }: { children: ReactNode; [key: string]: any }) { return <div>{children}</div>; }
+export default function AdminQuizCms({ embeddedJob, affectedJobs = [], onDirtyChange }: { embeddedJob?: ActiveQuizJob; affectedJobs?: { id: string; title: string }[]; onDirtyChange?: (dirty: boolean) => void } = {}) {
+  const Layout = embeddedJob ? EmbeddedLayout : DashboardLayout;
+  const queryClient = useQueryClient();
+  const confirmImpact = () => {
+    if (!embeddedJob && allJobs.isLoading) { toast.error('Wait for shared jobs to load'); return false; }
+    if (!embeddedJob && allJobs.isError) { toast.error('Could not check shared jobs. Try again.'); return false; }
+    const affected = embeddedJob ? affectedJobs : (allJobs.data || []).filter((job) => adminJobQuizPaper(job as any) === paper);
+    return affected.length <= 1 || window.confirm(`This paper is shared by these jobs:\n${affected.map((job) => job.title).join('\n')}\nSave changes for all these jobs?`);
+  };
+  const allJobs = useQuery({ queryKey: ['admin-quiz-all-job-papers'], queryFn: () => adminRecords('jobs', undefined, undefined, 'id,title,description,country,quiz_skill_code'), enabled: !embeddedJob });
   const [jobs, setJobs] = useState<ActiveQuizJob[]>([]);
-  const [paper, setPaper] = useState('');
+  const [paper, setPaper] = useState(embeddedJob?.paper || '');
   const [items, setItems] = useState<SkillQuizItem[]>([]);
   const [configs, setConfigs] = useState<SkillQuizConfig[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,7 +100,7 @@ export default function AdminQuizCms() {
   const [cfgMode, setCfgMode] = useState<'random_active' | 'explicit_ids'>('random_active');
   const [cfgSelected, setCfgSelected] = useState<string[]>([]);
 
-  const selected = jobs.find((job) => job.paper === paper) ?? null;
+  const selected = embeddedJob || jobs.find((job) => job.paper === paper) || null;
   const skill = selected?.title || paper;
 
   const load = useCallback(async () => {
@@ -96,7 +110,7 @@ export default function AdminQuizCms() {
       setDraft(emptyDraft(1));
       setPreview(null);
       setLoading(false);
-      return;
+      return true;
     }
     setLoading(true);
     try {
@@ -105,18 +119,22 @@ export default function AdminQuizCms() {
       setConfigs(cfgs);
       setDraft(emptyDraft(rows.length + 1));
       setPreview(null);
+      onDirtyChange?.(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not load questions');
+      throw e;
     } finally {
       setLoading(false);
     }
-  }, [paper]);
+    return true;
+  }, [paper, onDirtyChange]);
+
+  const bankQuery = useQuery({ queryKey: ['admin-quiz-bank', paper], queryFn: load, enabled: !!paper, refetchOnWindowFocus: false });
+  const mutate = useMutation({ mutationFn: async (operation: () => Promise<void>) => operation(), onSuccess: async () => {
+    await queryClient.invalidateQueries({ queryKey: ['admin-job-question-summary'] });
+  } });
 
   useEffect(() => {
-    void load();
-  }, [load]);
-
-  useEffect(() => {
+    if (embeddedJob) { setJobs([embeddedJob]); return; }
     let cancelled = false;
     void listActiveQuizJobs()
       .then((rows) => {
@@ -135,25 +153,6 @@ export default function AdminQuizCms() {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const seeded = await publishMissingDefaultBanks();
-        if (cancelled || !seeded.length) return;
-        toast.success(`Added default Test 1 questions for ${seeded.join(', ')}`);
-        await load();
-      } catch (e) {
-        if (!cancelled) {
-          toast.error(e instanceof Error ? e.message : 'Could not add default questions');
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [load]);
 
   useEffect(() => {
     const cfg =
@@ -178,10 +177,9 @@ export default function AdminQuizCms() {
     const options = draft.options
       .map((o) => ({ id: o.id, en: o.en.trim(), hi: o.hi.trim() }))
       .filter((o) => o.en);
-    if (options.length > 0 && options.length < 2) {
-      toast.error('Add at least two options, or leave all option fields empty for Yes/No');
-      return;
-    }
+    const answerProblem = quizAnswerProblem(options, draft.correct_option);
+    if (answerProblem) { toast.error(answerProblem); return; }
+    if (!confirmImpact()) return;
     setSaving(true);
     try {
       await saveQuizItem({
@@ -212,6 +210,7 @@ export default function AdminQuizCms() {
       toast.error('Select an active job first');
       return;
     }
+    if (!confirmImpact()) return;
     setSaving(true);
     try {
       const existing = configs.find((c) =>
@@ -241,6 +240,7 @@ export default function AdminQuizCms() {
   const defaultBank = useMemo(() => defaultQuizBankForSkill(paper || skill), [paper, skill]);
 
   const onPublishDefaultBank = async () => {
+    if (!confirmImpact()) return;
     setSaving(true);
     try {
       const count = await publishDefaultQuizBank(paper);
@@ -262,24 +262,27 @@ export default function AdminQuizCms() {
     }
   };
 
+  if (bankQuery.isError) return <Layout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}><div role="alert"><p className="text-destructive">Could not load questions. No changes have been saved.</p><Button onClick={() => void bankQuery.refetch()}>Retry questions</Button></div></Layout>;
   return (
-    <DashboardLayout
+    <Layout
       navGroups={adminNavGroups}
       portalLabel="Admin Panel"
       portalName="Admin Panel"
       profileMenuItems={adminProfileMenu}
     >
-      <h1 className="text-2xl md:text-3xl font-bold mb-2">Test 1 — Skill quiz CMS</h1>
+      {bankQuery.isError && <div role="alert" className="mb-4"><p className="text-destructive">Could not load questions. No changes have been saved.</p><Button onClick={() => void bankQuery.refetch()}>Retry questions</Button></div>}
+      {embeddedJob && <Card className="p-3 mb-4"><p>Test paper: {paper}</p><p className="text-sm text-muted-foreground">{affectedJobs.length > 1 ? `Shared with: ${affectedJobs.filter((job) => job.id !== embeddedJob.id).map((job) => job.title).join(', ')}. Saving updates this shared paper.` : 'This job uses this question paper.'}</p></Card>}
+      <h2 className="text-2xl font-bold mb-2">Questions & Answers</h2>
       <p className="text-sm text-muted-foreground mb-4">
         Manage the bilingual MCQ bank for every job: English + Hindi question and four options.
         Workers see shuffled option order. Result is a screening pass, not a trade certificate.
       </p>
 
-      <div className="grid gap-4 lg:grid-cols-[320px_1fr] items-start">
+      <div onChangeCapture={(event) => { if (event.nativeEvent.isTrusted) onDirtyChange?.(true); }} className="grid gap-4 lg:grid-cols-[320px_1fr] items-start">
         <Card className="p-4 space-y-4">
           <div className="space-y-1.5">
             <Label>Job</Label>
-            <Select value={paper} onValueChange={setPaper} disabled={!jobs.length}>
+            <Select value={paper} onValueChange={(next) => { if (next === paper || window.confirm("Discard any unsaved question changes?")) setPaper(next); }} disabled={!!embeddedJob || !jobs.length}>
               <SelectTrigger><SelectValue placeholder={jobs.length ? 'Select a job' : 'No active jobs'} /></SelectTrigger>
               <SelectContent>
                 {jobs.map((job) => (
@@ -355,7 +358,7 @@ export default function AdminQuizCms() {
                 </SelectContent>
               </Select>
             </div>
-            <Button className="w-full" disabled={saving} onClick={() => void onSaveConfig()}>
+            <Button className="w-full" disabled={saving || mutate.isPending || bankQuery.isError} onClick={() => mutate.mutate(onSaveConfig)}>
               {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Save className="h-4 w-4 mr-1" />}
               Save test settings
             </Button>
@@ -395,6 +398,7 @@ export default function AdminQuizCms() {
             <div className="space-y-1.5">
               <Label>Question (English) *</Label>
               <Textarea
+                aria-label="Question (English)"
                 rows={2}
                 value={draft.question}
                 onChange={(e) => setDraft((d) => ({ ...d, question: e.target.value }))}
@@ -403,6 +407,7 @@ export default function AdminQuizCms() {
             <div className="space-y-1.5">
               <Label>Question (Hindi — shown under English)</Label>
               <Textarea
+                aria-label="Question (Hindi)"
                 rows={2}
                 value={draft.question_hi}
                 onChange={(e) => setDraft((d) => ({ ...d, question_hi: e.target.value }))}
@@ -413,6 +418,7 @@ export default function AdminQuizCms() {
               {draft.options.map((opt, i) => (
                 <div key={opt.id} className="grid sm:grid-cols-2 gap-2 rounded-lg border border-border p-2">
                   <Input
+                    aria-label={`${opt.id} English`}
                     value={opt.en}
                     placeholder={`${opt.id} English`}
                     onChange={(e) =>
@@ -425,6 +431,7 @@ export default function AdminQuizCms() {
                     }
                   />
                   <Input
+                    aria-label={`${opt.id} Hindi`}
                     value={opt.hi}
                     placeholder={`${opt.id} Hindi`}
                     onChange={(e) =>
@@ -462,7 +469,7 @@ export default function AdminQuizCms() {
                 <Label>Region</Label>
                 <Select
                   value={draft.region}
-                  onValueChange={(v) => setDraft((d) => ({ ...d, region: v }))}
+                  onValueChange={(v) => { onDirtyChange?.(true); setDraft((d) => ({ ...d, region: v })); }}
                 >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -482,12 +489,12 @@ export default function AdminQuizCms() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Correct option</Label>
+                <Label htmlFor="correct-option">Correct option</Label>
                 <Select
                   value={draft.correct_option}
-                  onValueChange={(v) => setDraft((d) => ({ ...d, correct_option: v }))}
+                  onValueChange={(v) => { onDirtyChange?.(true); setDraft((d) => ({ ...d, correct_option: v })); }}
                 >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="correct-option" aria-label="Correct option"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {OPTION_IDS.map((id) => (
                       <SelectItem key={id} value={id}>{id}</SelectItem>
@@ -499,7 +506,7 @@ export default function AdminQuizCms() {
                 <Label>Yes/No fallback</Label>
                 <Select
                   value={draft.expected_answer ? 'true' : 'false'}
-                  onValueChange={(v) => setDraft((d) => ({ ...d, expected_answer: v === 'true' }))}
+                  onValueChange={(v) => { onDirtyChange?.(true); setDraft((d) => ({ ...d, expected_answer: v === 'true' })); }}
                 >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -512,7 +519,7 @@ export default function AdminQuizCms() {
             <div className="flex items-center gap-2">
               <Switch
                 checked={draft.active}
-                onCheckedChange={(v) => setDraft((d) => ({ ...d, active: v }))}
+                onCheckedChange={(v) => { onDirtyChange?.(true); setDraft((d) => ({ ...d, active: v })); }}
               />
               <span className="text-sm">Active in question bank</span>
             </div>
@@ -525,7 +532,7 @@ export default function AdminQuizCms() {
               />
             )}
             <div className="flex gap-2">
-              <Button disabled={saving} onClick={() => void onSaveItem()}>
+              <Button disabled={saving || mutate.isPending || bankQuery.isError} onClick={() => mutate.mutate(onSaveItem)}>
                 {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Plus className="h-4 w-4 mr-1" />}
                 {draft.id ? 'Update question' : 'Add question'}
               </Button>
@@ -553,8 +560,8 @@ export default function AdminQuizCms() {
                   <>
                     <Button
                       className="w-full"
-                      disabled={saving}
-                      onClick={() => void onPublishDefaultBank()}
+                      disabled={saving || mutate.isPending || bankQuery.isError}
+                      onClick={() => mutate.mutate(onPublishDefaultBank)}
                     >
                       {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Plus className="h-4 w-4 mr-1" />}
                       Add {defaultBank.length} default questions
@@ -583,6 +590,7 @@ export default function AdminQuizCms() {
                           {q.question_hi && (
                             <p className="text-sm text-muted-foreground">{q.question_hi}</p>
                           )}
+                          {q.options?.length ? <ul className="text-sm space-y-1 mt-2">{q.options.map((option) => <li key={option.id} className={q.correct_option === option.id ? 'font-semibold text-primary' : ''}>{option.id}. {option.en}{option.hi ? ` — ${option.hi}` : ''}{q.correct_option === option.id ? ' (Correct)' : ''}</li>)}</ul> : null}
                           <div className="flex flex-wrap gap-1.5 mt-1.5">
                             <Badge variant="outline">
                               {isMcqQuizItem(q)
@@ -602,11 +610,11 @@ export default function AdminQuizCms() {
                             <Button
                               size="sm"
                               variant={picked ? 'default' : 'outline'}
-                              onClick={() =>
+                              onClick={() => { onDirtyChange?.(true);
                                 setCfgSelected((prev) =>
                                   picked ? prev.filter((x) => x !== q.id) : [...prev, q.id],
-                                )
-                              }
+                                );
+                              }}
                             >
                               {picked ? 'Selected' : 'Select'}
                             </Button>
@@ -642,8 +650,10 @@ export default function AdminQuizCms() {
                             size="sm"
                             variant="ghost"
                             onClick={async () => {
+                              if (!window.confirm("Delete this question?")) return;
+                              if (!confirmImpact()) return;
                               try {
-                                await deleteQuizItem(q.id);
+                                await mutate.mutateAsync(() => deleteQuizItem(q.id));
                                 toast.success('Question deleted');
                                 await load();
                               } catch (e) {
@@ -668,6 +678,6 @@ export default function AdminQuizCms() {
           </Card>
         </div>
       </div>
-    </DashboardLayout>
+    </Layout>
   );
 }

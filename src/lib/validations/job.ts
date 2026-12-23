@@ -132,6 +132,7 @@ const adminJobFieldsSchema = jobPostingBaseSchema
       "PENDING",
       "ACTIVE",
       "PAUSED",
+      "FILLED",
       "CLOSED",
       "EXPIRED",
       "REJECTED",
@@ -196,7 +197,7 @@ function ageRangeIsValid(data: { age_min?: string; age_max?: string }): boolean 
 }
 
 /** Admin edit form — all job statuses, optional expiry, relaxed requirements */
-export const adminJobEditSchema = adminJobFieldsSchema
+export const adminJobEditSchema = adminJobFieldsSchema.extend({ experience_level: z.enum(["ENTRY", "INTERMEDIATE", "SENIOR", "EXPERT"]).nullable() })
   .refine(salaryRangeRefine.refine, {
     message: salaryRangeRefine.message,
     path: salaryRangeRefine.path,

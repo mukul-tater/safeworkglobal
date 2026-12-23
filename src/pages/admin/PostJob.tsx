@@ -534,7 +534,7 @@ export default function AdminPostJob() {
                   {...register("service_charge", { valueAsNumber: true })}
                 />
                 <p className="text-xs text-muted-foreground mt-1">
-                  Filled from the {preset.label} preset (₹{preset.amount.toLocaleString("en-IN")}). Change it if this job should charge something else. Workers pay the amount saved here, shown with {paymentSettings.gstRatePct}% GST.
+                  Filled from the {preset.label} preset (₹{preset.amount.toLocaleString("en-IN")}). Change it if this job should charge something else. Workers pay the amount saved here.
                 </p>
                 {errors.service_charge && (
                   <p className="text-sm text-destructive mt-1">{errors.service_charge.message}</p>

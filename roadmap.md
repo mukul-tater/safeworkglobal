@@ -94,3 +94,11 @@
 ## UAE Marble Recruitment
 - [x] Add active Marble Mason and Marble Finisher in Dubai / Sharjah with 30 openings each and ₹35,400 service charge; catalog grew from 37 to 39 and the original 37-row hash is unchanged.
 - [x] Keep advertised AED salary and unspecified experience/pay period accurate; 18 tests and real-data desktop/mobile browsing, details, reload and Back to Jobs checks passed. Frontend matching changes need publishing; no application or payment was made.
+
+## Consolidated Admin Management
+- [x] Worker full profile shared by Workers and Users, with confirmed registration source and section errors.
+- [x] All-status jobs with inline details/charge/question editing and shared-paper confirmation.
+- [x] Remove service-charge GST wording without changing payment calculations.
+- [x] Rule tests, admin desktop/mobile checks and latest build verification: 40 tests passed; temporary draft job/charge/question saves, shared-paper confirmation, real worker/eMitra source, Users entry, missing-source/section retry, unsaved edits, public charge display and non-admin denial verified. Test jobs/questions/profile/access were removed.
+
+- [x] Correct the existing duplicate custom-field assignment in admin job saving; primary RPC saves passed without errors and admin-only access remained enforced.

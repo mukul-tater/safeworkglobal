@@ -1,3 +1,5 @@
+import { AdminWorkerProfileDialog } from "@/components/admin/AdminWorkerProfile";
+import { workerRegistrationSource } from "@/lib/adminWorkerSource";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { adminNavGroups, adminProfileMenu } from "@/config/adminNav";
 import { useEffect, useState } from "react";
@@ -195,10 +197,10 @@ function creatorForWorker(
   orgs: Map<string, PartnerOrgRow>,
 ): WorkerCreator | null {
   if (!wp) return null;
-  const sourceType = wp.source_type || "organic";
+  const sourceType = wp.source_type;
   const centre = wp.source_partner_id ? centres.get(wp.source_partner_id) : undefined;
   const org = wp.added_by_org_id ? orgs.get(wp.added_by_org_id) : undefined;
-  const partnerSourced = sourceType === "emitra" || sourceType === "partner" || !!centre || !!org;
+  const partnerSourced = sourceType === "emitra" || sourceType === "partner" || !!wp.source_partner_id || !!wp.added_by_org_id;
   if (!partnerSourced) return null;
 
   const emitraId = firstText(centre?.emitra_id);
@@ -268,104 +270,6 @@ export default function AdminWorkers() {
   const [addLeadOpen, setAddLeadOpen] = useState(false);
 
   useEffect(() => { fetchWorkers(); }, []);
-
-  useEffect(() => {
-    if (!viewWorker) {
-      setApplications([]);
-      setChanges([]);
-      setApplicationsError(null);
-      setChangesError(null);
-      return;
-    }
-
-    let cancelled = false;
-    const workerId = viewWorker.id;
-
-    const loadDetail = async () => {
-      setDetailLoading(true);
-      setApplicationsError(null);
-      setChangesError(null);
-
-      const [appsRes, logRes] = await Promise.all([
-        supabase
-          .from("job_applications")
-          .select("id, status, applied_at, applied_service_charge, jobs(title, country, service_charge)")
-          .eq("worker_id", workerId)
-          .order("applied_at", { ascending: false }),
-        (supabase as any)
-          .from("worker_change_log")
-          .select("id, actor_id, actor_kind, area, action, field, old_value, new_value, created_at")
-          .eq("worker_id", workerId)
-          .order("created_at", { ascending: false })
-          .limit(200),
-      ]);
-
-      if (cancelled) return;
-
-      if (appsRes.error) {
-        setApplications([]);
-        setApplicationsError("Could not load applications");
-      } else {
-        const appRows = (appsRes.data || []).map((row) => {
-          const info = jobInfoFromEmbed(row.jobs as JobEmbed | JobEmbed[] | null, row.applied_service_charge);
-          return {
-            id: row.id,
-            status: row.status,
-            applied_at: row.applied_at,
-            title: info.title,
-            country: info.country,
-            serviceCharge: info.serviceCharge,
-          };
-        });
-        setApplications(appRows);
-      }
-
-      if (logRes.error) {
-        setChanges([]);
-        setChangesError("Could not load changes");
-        setDetailLoading(false);
-        return;
-      }
-
-      const logRows = (logRes.data || []) as Array<{
-        id: string;
-        actor_id: string | null;
-        actor_kind: string;
-        area: string;
-        action: string;
-        field: string;
-        old_value: string | null;
-        new_value: string | null;
-        created_at: string;
-      }>;
-
-      const actorIds = Array.from(new Set(logRows.map((row) => row.actor_id).filter((id): id is string => !!id)));
-      const names: Record<string, string> = {};
-      if (actorIds.length > 0) {
-        const { data: people } = await supabase.from("profiles").select("id, full_name").in("id", actorIds);
-        if (cancelled) return;
-        for (const person of people || []) {
-          if (person.full_name) names[person.id] = person.full_name;
-        }
-      }
-
-      setChanges(logRows.map((row) => ({
-        id: row.id,
-        actor_kind: row.actor_kind,
-        area: row.area,
-        action: row.action,
-        field: row.field,
-        old_value: row.old_value,
-        new_value: row.new_value,
-        created_at: row.created_at,
-        actor_name: row.actor_id ? names[row.actor_id] || null : null,
-      })));
-      setDetailLoading(false);
-    };
-
-    void loadDetail();
-    return () => { cancelled = true; };
-  }, [viewWorker]);
 
   const fetchWorkers = async () => {
     try {
@@ -521,7 +425,7 @@ export default function AdminWorkers() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 mb-1">
-                    <h3 className="font-semibold truncate">{w.full_name || "Unnamed Worker"}</h3>
+                    <h3 className="font-semibold truncate"><button className="text-left hover:underline" onClick={() => setViewWorker(w)}>{w.full_name || "Unnamed Worker"}</button></h3>
                     <Badge variant={w.onboarding_completed ? "default" : "secondary"}>
                       {w.onboarding_completed ? "Onboarded" : "Pending"}
                     </Badge>
@@ -538,9 +442,7 @@ export default function AdminWorkers() {
                         ₹{Number(w.service_charge).toLocaleString("en-IN")}
                       </Badge>
                     )}
-                    {w.createdBy && (
-                      <Badge variant="outline">{w.createdBy.label}</Badge>
-                    )}
+                    <Badge variant="outline">{workerRegistrationSource(w.profile)}</Badge>
                   </div>
                   <p className="text-sm text-muted-foreground">{w.email || w.phone || "No contact email yet"}</p>
                   <div className="flex flex-wrap gap-3 mt-2 text-xs text-muted-foreground">
@@ -611,114 +513,7 @@ export default function AdminWorkers() {
         workers={(exportWorkers || []).map(toExportSource)}
       />
 
-      <Dialog open={!!viewWorker} onOpenChange={() => setViewWorker(null)}>
-        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{viewWorker?.full_name || "Worker Profile"}</DialogTitle>
-          </DialogHeader>
-          {viewWorker && (
-            <div className="space-y-5 text-sm">
-              <div className="space-y-2">
-                <p><span className="font-medium">Email:</span> {viewWorker.email || "Not provided yet"}</p>
-                <p><span className="font-medium">Phone:</span> {viewWorker.phone || "—"}</p>
-                <p><span className="font-medium">Location:</span> {viewWorker.country || "—"}</p>
-                {applications.length > 0 && (
-                  <>
-                    <p><span className="font-medium">Applied Job:</span> {applications.map((a) => a.title).join(", ")}</p>
-                    {Array.from(new Set(applications.map((a) => a.country).filter((c): c is string => Boolean(c)))).length > 0 && (
-                      <p><span className="font-medium">Applied Country:</span> {Array.from(new Set(applications.map((a) => a.country).filter((c): c is string => Boolean(c)))).join(", ")}</p>
-                    )}
-                    {Array.from(new Set(applications.map((a) => a.serviceCharge).filter((s): s is number => s != null && Number.isFinite(s)))).length > 0 && (
-                      <p><span className="font-medium">Service Charge:</span> {Array.from(new Set(applications.map((a) => a.serviceCharge).filter((s): s is number => s != null && Number.isFinite(s)))).map((s) => `₹${Number(s).toLocaleString("en-IN")}`).join(", ")}</p>
-                    )}
-                  </>
-                )}
-                <p><span className="font-medium">Experience:</span> {viewWorker.experience_years ?? "—"} years</p>
-                <p><span className="font-medium">Applications:</span> {viewWorker.application_count}</p>
-                <p><span className="font-medium">Onboarding:</span> {viewWorker.onboarding_completed ? "Complete" : "Incomplete"}</p>
-                {viewWorker.createdBy && (
-                  <p><span className="font-medium">Created by:</span> {creatorSummary(viewWorker.createdBy)}</p>
-                )}
-              </div>
-
-              <div>
-                <p className="font-medium mb-2">Applications</p>
-                {detailLoading ? (
-                  <p className="text-muted-foreground">Loading history...</p>
-                ) : applicationsError ? (
-                  <p className="text-muted-foreground">{applicationsError}</p>
-                ) : applications.length === 0 ? (
-                  <p className="text-muted-foreground">No applications yet.</p>
-                ) : (
-                  <ul className="space-y-2">
-                    {applications.map((app) => (
-                      <li key={app.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium">{app.title}</span>
-                          {app.country && (
-                            <Badge variant="secondary" className="text-xs font-normal">
-                              {app.country}
-                            </Badge>
-                          )}
-                          {app.serviceCharge != null && (
-                            <Badge variant="outline" className="text-xs font-normal text-muted-foreground">
-                              ₹{Number(app.serviceCharge).toLocaleString("en-IN")}
-                            </Badge>
-                          )}
-                        </div>
-                        <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <Badge variant="outline">{applicationStatusLabel(app.status)}</Badge>
-                          <span>{formatDate(app.applied_at)}</span>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div>
-                <p className="font-medium mb-2">Changes</p>
-                {detailLoading ? null : changesError ? (
-                  <p className="text-muted-foreground">{changesError}</p>
-                ) : changes.length === 0 ? (
-                  <p className="text-muted-foreground">No changes recorded yet.</p>
-                ) : (
-                  <ul className="space-y-2">
-                    {changes.map((row) => (
-                      <li key={row.id} className="rounded-lg bg-muted px-3 py-2">
-                        {changeSentence(row)}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setShareWorker(viewWorker);
-                    setViewWorker(null);
-                  }}
-                >
-                  <Share2 className="h-4 w-4 mr-1" /> Share
-                </Button>
-                <AdminDeleteUserButton
-                  userId={viewWorker.id}
-                  userRole="worker"
-                  userLabel={viewWorker.full_name || viewWorker.email || viewWorker.phone || "this worker"}
-                  variant="destructive"
-                  label="Delete User"
-                  onDeleted={() => {
-                    setViewWorker(null);
-                    fetchWorkers();
-                  }}
-                />
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <AdminWorkerProfileDialog workerId={viewWorker?.id || null} name={viewWorker?.full_name || undefined} onClose={() => setViewWorker(null)} />
       <AddAdLeadDialog open={addLeadOpen} onOpenChange={setAddLeadOpen} onLeadAdded={() => void fetchWorkers()} />
     </DashboardLayout>
   );

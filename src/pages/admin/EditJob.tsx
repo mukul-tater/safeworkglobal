@@ -1,3 +1,5 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { adminNavGroups, adminProfileMenu } from "@/config/adminNav";
 import { useState, useEffect, useRef } from "react";
@@ -51,8 +53,13 @@ import { applicantTypeValue } from '@/lib/jobApplicantType';
 import JobEligibilityRequirementsEditor from "@/components/admin/JobEligibilityRequirementsEditor";
 import { parseJobEligibilityRequirements, type JobEligibilityRequirements } from "@/lib/jobEligibilityRequirements";
 
-export default function EditJob() {
-  const { jobId } = useParams();
+function EmbeddedLayout({ children }: { children: ReactNode; [key: string]: any }) { return <div>{children}</div>; }
+export default function EditJob({ embeddedJobId, onSaved, onCancel, onDirtyChange }: { embeddedJobId?: string; onSaved?: () => void; onCancel?: () => void; onDirtyChange?: (dirty: boolean) => void } = {}) {
+  const { jobId: routeJobId } = useParams();
+  const jobId = embeddedJobId || routeJobId;
+  const Layout = embeddedJobId ? EmbeddedLayout : DashboardLayout;
+  const queryClient = useQueryClient();
+  const cancel = () => onCancel ? onCancel() : navigate("/admin/jobs");
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -73,7 +80,7 @@ export default function EditJob() {
     register,
     handleSubmit,
     formState: { errors },
-    setValue,
+    setValue: formSetValue,
     watch,
     reset,
   } = useForm<AdminJobEditFormData>({
@@ -83,6 +90,10 @@ export default function EditJob() {
     },
   });
 
+  const setValue: typeof formSetValue = (name, value, options) => {
+    onDirtyChange?.(true);
+    formSetValue(name, value, { ...options, shouldDirty: true });
+  };
   const jobType = watch("job_type");
   const experienceLevel = watch("experience_level");
   const currency = watch("currency");
@@ -94,12 +105,6 @@ export default function EditJob() {
   const visaSponsorship = watch("visa_sponsorship");
   const remoteAllowed = watch("remote_allowed");
   const paymentSettings = usePlatformPaymentSettings();
-
-  useEffect(() => {
-    if (jobId) {
-      fetchJob();
-    }
-  }, [jobId]);
 
   const fetchJob = async () => {
     try {
@@ -149,7 +154,7 @@ export default function EditJob() {
         location: job.location,
         country: job.country,
         job_type: job.job_type as any,
-        experience_level: job.experience_level as any,
+        experience_level: (job.experience_level || null) as any,
         salary_min: job.salary_min || undefined,
         salary_max: job.salary_max || undefined,
         currency: job.currency as AdminJobEditFormData["currency"],
@@ -162,7 +167,7 @@ export default function EditJob() {
         expires_at: job.expires_at ? job.expires_at.split("T")[0] : "",
         status: job.status as any,
         skills: skillNames,
-        service_charge: Number(job.service_charge) || DEFAULT_SERVICE_CHARGE_INR,
+        service_charge: job.service_charge == null ? undefined : Number(job.service_charge),
         title_hi: job.title_hi || "",
         processing_time: job.processing_time || "",
         processing_time_hi: job.processing_time_hi || "",
@@ -184,9 +189,10 @@ export default function EditJob() {
         hidden_from_public: Boolean(job.hidden_from_public),
         use_saved_copy: Boolean(job.use_saved_copy),
       });
+      return job;
     } catch (error: any) {
       console.error("Error fetching job:", error);
-      toast.error("Failed to load job details");
+      throw new Error("Failed to load job details");
     } finally {
       setLoading(false);
     }
@@ -257,7 +263,9 @@ export default function EditJob() {
       await saveJobExtraFields(jobId, extraFields);
 
       toast.success("Job updated successfully");
-      navigate("/admin/jobs");
+      onDirtyChange?.(false);
+      await queryClient.invalidateQueries({ queryKey: ['admin-jobs'] });
+      if (onSaved) onSaved(); else navigate("/admin/jobs");
     } catch (error: any) {
       console.error("Error updating job:", error);
       toast.error(error.message || "Failed to update job");
@@ -266,20 +274,23 @@ export default function EditJob() {
     }
   };
 
-  if (loading) {
+  const jobQuery = useQuery({ queryKey: ['admin-job-edit', jobId], queryFn: fetchJob, enabled: !!jobId, staleTime: 0, refetchOnWindowFocus: false });
+  const saveMutation = useMutation({ mutationFn: onSubmit });
+  if (jobQuery.isError || !jobId) return <Layout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}><p className="text-destructive">Could not load job details.</p><Button onClick={() => void jobQuery.refetch()}>Retry job details</Button></Layout>;
+  if (loading || jobQuery.isLoading) {
     return (
-      <DashboardLayout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}>
+      <Layout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}>
           <div className="flex items-center justify-center h-64">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
-        </DashboardLayout>
+        </Layout>
     );
   }
 
   return (
-    <DashboardLayout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}>
+    <Layout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}>
         <div className="flex items-center gap-4 mb-8">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/admin/jobs")}>
+          <Button variant="ghost" size="icon" onClick={cancel}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div>
@@ -291,7 +302,7 @@ export default function EditJob() {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit, onInvalid)}>
+        <form onChangeCapture={(event) => { if (event.nativeEvent.isTrusted) onDirtyChange?.(true); }} onSubmit={handleSubmit((data) => saveMutation.mutate(data), onInvalid)}>
           <div className="space-y-6 max-w-4xl">
             <Card>
               <CardHeader>
@@ -443,7 +454,7 @@ export default function EditJob() {
                   </div>
                   <div data-field="experience_level">
                     <Label htmlFor="experience_level">Experience Level *</Label>
-                    <Select value={experienceLevel} onValueChange={(value) => setValue("experience_level", value as AdminJobEditFormData["experience_level"], { shouldValidate: true })}>
+                    <Select value={experienceLevel || "__unspecified__"} onValueChange={(value) => setValue("experience_level", (value === "__unspecified__" ? null : value) as AdminJobEditFormData["experience_level"], { shouldValidate: true, shouldDirty: true })}>
                       <SelectTrigger
                         id="experience_level"
                         aria-invalid={!!errors.experience_level}
@@ -452,6 +463,7 @@ export default function EditJob() {
                         <SelectValue placeholder="Select experience level" />
                       </SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="__unspecified__">Not specified</SelectItem>
                         <SelectItem value="ENTRY">Entry Level</SelectItem>
                         <SelectItem value="INTERMEDIATE">Intermediate</SelectItem>
                         <SelectItem value="SENIOR">Senior</SelectItem>
@@ -497,7 +509,7 @@ export default function EditJob() {
                     {...register("service_charge", { valueAsNumber: true })}
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    Workers pay this amount. Fees & payments shows {paymentSettings.gstRatePct}% GST next to it. Changing country does not rewrite a charge already saved on this job.
+                    Workers pay the saved amount. Changing country does not rewrite a charge already saved on this job.
                   </p>
                   {errors.service_charge && (
                     <p className="text-sm text-destructive mt-1">{errors.service_charge.message}</p>
@@ -548,6 +560,7 @@ export default function EditJob() {
                       <SelectItem value="PENDING">Pending</SelectItem>
                       <SelectItem value="ACTIVE">Active</SelectItem>
                       <SelectItem value="PAUSED">Paused</SelectItem>
+                      <SelectItem value="FILLED">Filled</SelectItem>
                       <SelectItem value="CLOSED">Closed</SelectItem>
                       <SelectItem value="EXPIRED">Expired</SelectItem>
                       <SelectItem value="REJECTED">Rejected</SelectItem>
@@ -669,7 +682,7 @@ export default function EditJob() {
             </Card>
 
             <div className="flex justify-end gap-4">
-              <Button type="button" variant="outline" onClick={() => navigate("/admin/jobs")}>
+              <Button type="button" variant="outline" onClick={cancel}>
                 Cancel
               </Button>
               <Button type="submit" disabled={isSubmitting}>
@@ -685,6 +698,6 @@ export default function EditJob() {
             </div>
           </div>
         </form>
-    </DashboardLayout>
+    </Layout>
   );
 }

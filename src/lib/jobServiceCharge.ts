@@ -19,21 +19,9 @@ export function formatServiceChargeInr(amount?: number | string | null): string 
   return `₹${resolveServiceChargeInr(amount).toLocaleString('en-IN')}`;
 }
 
-function formatGstPercent(pct: number): string {
-  const rounded = Math.round(pct * 100) / 100;
-  return Number.isInteger(rounded) ? String(rounded) : String(rounded);
-}
-
-/**
- * Worker-facing label. The job's saved charge is what the worker pays.
- * The GST % from Fees & payments is written next to that amount.
- */
+/** Compatibility name for existing callers; service-charge labels never include tax wording. */
 export function formatServiceChargePlusGst(amount?: number | string | null): string {
-  const total = resolveServiceChargeInr(amount);
-  const formatted = `₹${total.toLocaleString('en-IN')}`;
-  const gst = getPlatformPaymentSettings().gstRatePct;
-  if (!Number.isFinite(gst) || gst <= 0) return formatted;
-  return `${formatted} + ${formatGstPercent(gst)}% GST`;
+  return formatServiceChargeInr(amount);
 }
 
 /** Preset used when an admin posts a new job. Delivery wins over the UAE preset. */

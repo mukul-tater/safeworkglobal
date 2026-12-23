@@ -1,3 +1,11 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
+import { useCallback } from "react";
+import { adminRecords } from "@/lib/adminRecords";
+import { adminJobQuizPaper } from "@/lib/adminJobQuiz";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import EditJob from "./EditJob";
+import AdminQuizCms from "./AdminQuizCms";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { adminNavGroups, adminProfileMenu } from "@/config/adminNav";
 import { useState, useEffect } from "react";
@@ -50,73 +58,49 @@ interface Job {
   employer_id: string;
   posted_by_role: string;
   service_charge: number;
+  country: string | null;
+  description: string;
+  quiz_skill_code: string | null;
 }
 
 export default function JobVerification() {
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const [dirty, setDirty] = useState(false);
+  const onDirtyChange = useCallback((value: boolean) => setDirty(value), []);
+  const jobQuery = useQuery({ queryKey: ['admin-jobs'], queryFn: async () => {
+    const records = await adminRecords('jobs', undefined, undefined, 'id,slug,title,status,posted_at,location,employer_id,posted_by_role,service_charge,country,description,quiz_skill_code');
+    const employers = await adminRecords('employer_profiles', undefined, undefined, 'id,user_id,company_name');
+    return records.map((job) => ({ ...job, company_name: employers.find((e) => e.user_id === job.employer_id)?.company_name || 'Not provided', posted_by_role: job.posted_by_role || 'employer', service_charge: resolveServiceChargeInr(job.service_charge) } as Job)).sort((a,b) => String(b.posted_at || '').localeCompare(String(a.posted_at || '')));
+  } });
+  const jobs = jobQuery.data || [];
+  const loading = jobQuery.isLoading;
+  const summary = useQuery({ queryKey: ['admin-job-question-summary'], queryFn: () => adminRecords('worker_skill_quiz_items', undefined, undefined, 'id,skill_code,active') });
+  const shareQuery = useQuery({ queryKey: ['admin-job-shares'], queryFn: listAdminJobShares });
+  const managedJob = jobs.find((job) => job.id === params.get('manage')) || null;
+  const section = params.get('section') || 'details';
+  const setParam = (key: string, value: string) => setParams((previous) => { const next = new URLSearchParams(previous); if (value) next.set(key,value); else next.delete(key); return next; });
+  const openManager = (job: Job, nextSection = 'details') => { setDirty(false); setParams((previous) => { const next = new URLSearchParams(previous); next.set('manage', job.id); next.set('section',nextSection); return next; }); };
+  const closeManager = () => { if (dirty && !window.confirm('Discard unsaved changes?')) return; setDirty(false); setParams((previous) => { const next = new URLSearchParams(previous); next.delete('manage'); next.delete('section'); return next; }); };
+  const changeSection = (nextSection: string) => { if (dirty && !window.confirm('Discard unsaved changes?')) return; setDirty(false); if (nextSection === 'charge' && managedJob) { setFeeJob(managedJob); setFeeValue(String(managedJob.service_charge)); } setParam('section',nextSection); };
+  useEffect(() => { if (!dirty) return; const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; }; window.addEventListener('beforeunload',warn); return () => window.removeEventListener('beforeunload',warn); }, [dirty]);
   const [deleteJobId, setDeleteJobId] = useState<string | null>(null);
-  const [postedByFilter, setPostedByFilter] = useState<"all" | "employer" | "admin">("all");
-  const [search, setSearch] = useState("");
+  const postedByFilter = params.get('postedBy') || 'all';
+  const setPostedByFilter = (value: string) => setParam('postedBy', value);
+  const search = params.get('search') || '';
+  const setSearch = (value: string) => setParam('search', value);
   const [feeJob, setFeeJob] = useState<Job | null>(null);
   const [feeValue, setFeeValue] = useState("");
   const [savingFee, setSavingFee] = useState(false);
   const [shareJob, setShareJob] = useState<ShareJobTarget | null>(null);
-  const [shares, setShares] = useState<JobShareRow[]>([]);
+  const shares = shareQuery.data || [];
   const [sharesJob, setSharesJob] = useState<Job | null>(null);
   const navigate = useNavigate();
-
   useEffect(() => {
-    fetchJobs();
-  }, []);
+    if (managedJob && section === 'charge' && !dirty) { setFeeJob(managedJob); setFeeValue(String(managedJob.service_charge)); }
+  }, [managedJob?.id, managedJob?.service_charge, section]);
 
-  const fetchJobs = async () => {
-    try {
-      const { data: jobsData, error: jobsError } = await supabase
-        .from("jobs")
-        .select("id, slug, title, status, posted_at, location, employer_id, posted_by_role, service_charge")
-        .order("posted_at", { ascending: false });
-
-      if (jobsError) throw jobsError;
-      if (!jobsData?.length) {
-        setJobs([]);
-        return;
-      }
-
-      // Fetch employer profiles to get company names
-      const employerIds = [...new Set(jobsData.map((job) => job.employer_id))];
-      const { data: employers, error: employersError } = await supabase
-        .from("employer_profiles")
-        .select("user_id, company_name")
-        .in("user_id", employerIds);
-
-      if (employersError) throw employersError;
-
-      const jobsWithCompany: Job[] = jobsData.map((job) => {
-        const employer = employers?.find((e) => e.user_id === job.employer_id);
-        return {
-          ...job,
-          company_name: employer?.company_name || "Unknown Company",
-          posted_by_role: job.posted_by_role || "employer",
-          service_charge: resolveServiceChargeInr(job.service_charge),
-        };
-      });
-
-      setJobs(jobsWithCompany);
-
-      try {
-        setShares(await listAdminJobShares());
-      } catch (shareError) {
-        console.error("Error fetching job shares:", shareError);
-        setShares([]);
-      }
-    } catch (error: any) {
-      console.error("Error fetching jobs:", error);
-      toast.error("Failed to load jobs");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const fetchJobs = () => queryClient.invalidateQueries({ queryKey: ['admin-jobs'] });
 
   const handleApprove = async (jobId: string) => {
     try {
@@ -163,7 +147,8 @@ export default function JobVerification() {
       const { error } = await adminUpdateJob(feeJob.id, { service_charge: amount });
       if (error) throw new Error(error);
       toast.success(`Service charge updated to ${formatServiceChargePlusGst(amount)}`);
-      setFeeJob(null);
+      setDirty(false);
+      if (!managedJob) setFeeJob(null);
       fetchJobs();
     } catch (error: any) {
       console.error("Error updating service charge:", error);
@@ -216,7 +201,7 @@ export default function JobVerification() {
       [job.title, job.company_name, job.location, job.status, job.slug].some((value) =>
         (value || "").toLowerCase().includes(query),
       );
-    return matchesPostedBy && matchesSearch;
+    return matchesPostedBy && matchesSearch && (!params.get('status') || job.status === params.get('status')) && (!params.get('country') || job.country === params.get('country'));
   });
 
   if (loading) {
@@ -238,7 +223,7 @@ export default function JobVerification() {
             </Button>
           </div>
           <p className="text-muted-foreground text-sm mb-4">
-            Complete job listings — review, approve, edit, change service charge, and manage employer and admin postings
+            All job statuses, saved service charges, details and test questions — manage everything here
           </p>
           <div className="relative mb-4">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -266,6 +251,11 @@ export default function JobVerification() {
             ))}
           </div>
 
+          <div className="flex flex-wrap gap-3 mb-4">
+            <Select value={params.get('status') || '__all__'} onValueChange={(value) => setParam('status',value === '__all__' ? '' : value)}><SelectTrigger aria-label="Job status filter" className="w-full sm:w-48"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__all__">All statuses</SelectItem>{Array.from(new Set(jobs.map((job) => job.status))).sort().map((status) => <SelectItem key={status} value={status}>{status}</SelectItem>)}</SelectContent></Select>
+            <Select value={params.get('country') || '__all__'} onValueChange={(value) => setParam('country',value === '__all__' ? '' : value)}><SelectTrigger aria-label="Job country filter" className="w-full sm:w-48"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__all__">All countries</SelectItem>{Array.from(new Set(jobs.map((job) => job.country).filter((value): value is string => !!value))).sort().map((country) => <SelectItem key={country} value={country}>{country}</SelectItem>)}</SelectContent></Select>
+          </div>
+          {jobQuery.isError && <div role="alert" className="mb-4"><p className="text-destructive">Could not load jobs.</p><Button onClick={() => void jobQuery.refetch()}>Retry jobs</Button></div>}
           {visibleJobs.length === 0 ? (
             <Card className="p-8 text-center text-muted-foreground">
               {jobs.length === 0
@@ -293,6 +283,7 @@ export default function JobVerification() {
                     <p className="text-xs md:text-sm text-foreground mt-1">
                       Service charge {formatServiceChargePlusGst(job.service_charge)}
                     </p>
+                    <p className="text-sm mt-1">Test paper: {adminJobQuizPaper(job)} — {summary.isLoading ? 'Loading question count…' : summary.isError ? 'Question count unavailable' : `${summary.data?.filter((q) => q.skill_code === adminJobQuizPaper(job)).length || 0} saved questions`}</p>
                     <p className="text-xs md:text-sm text-muted-foreground mt-1">
                       {openCount(job.id)} {openCount(job.id) === 1 ? "open" : "opens"} from shared links
                     </p>
@@ -335,11 +326,12 @@ export default function JobVerification() {
                   <Button
                     variant="outline"
                     size="icon"
-                    onClick={() => navigate(`/admin/edit-job/${job.id}`)}
+                    onClick={() => openManager(job)}
                     title="Edit job"
                   >
                     <Pencil className="h-4 w-4" />
                   </Button>
+                  <Button variant="outline" size="sm" onClick={() => openManager(job, 'questions')}>Questions & Answers</Button>
                   <Button
                     variant="outline"
                     size="icon"
@@ -375,7 +367,7 @@ export default function JobVerification() {
           </div>
           )}
 
-      <Dialog open={!!feeJob} onOpenChange={(open) => { if (!open) setFeeJob(null); }}>
+      <Dialog open={!!feeJob && !managedJob} onOpenChange={(open) => { if (!open) setFeeJob(null); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Change service charge</DialogTitle>
@@ -395,7 +387,7 @@ export default function JobVerification() {
               onChange={(e) => setFeeValue(e.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              Workers pay this amount. The GST % from Fees & payments is shown next to it and is not added on top.
+              Workers pay this saved amount. Gateway charges apply only when applicable at checkout.
             </p>
           </div>
           <DialogFooter>
@@ -407,6 +399,17 @@ export default function JobVerification() {
               Save
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!managedJob} onOpenChange={(open) => { if (!open) closeManager(); }}>
+        <DialogContent className="max-w-6xl max-h-[92vh] overflow-y-auto" onInteractOutside={(event) => { if (dirty) event.preventDefault(); }}>
+          <DialogHeader><DialogTitle>{managedJob?.title || 'Manage job'}</DialogTitle><DialogDescription>Job details, saved service charge and test questions in one place.</DialogDescription></DialogHeader>
+          <div className="flex flex-wrap gap-2">{[['details','Job Details'],['charge','Service Charge'],['questions','Questions & Answers']].map(([key,title]) => <Button key={key} variant={section === key ? 'default' : 'outline'} onClick={() => changeSection(key)}>{title}</Button>)}</div>
+          {dirty && <p className="text-sm text-muted-foreground">Unsaved changes</p>}
+          {managedJob && section === 'details' && <EditJob key={managedJob.id} embeddedJobId={managedJob.id} onDirtyChange={onDirtyChange} onCancel={closeManager} onSaved={() => { setDirty(false); void fetchJobs(); }} />}
+          {managedJob && section === 'questions' && <AdminQuizCms key={managedJob.id} embeddedJob={{ ...managedJob, paper: adminJobQuizPaper(managedJob) }} affectedJobs={jobs.filter((job) => adminJobQuizPaper(job) === adminJobQuizPaper(managedJob))} onDirtyChange={onDirtyChange} />}
+          {managedJob && section === 'charge' && <div className="space-y-3"><Label htmlFor="managed-service-charge">Service charge (₹)</Label><Input id="managed-service-charge" type="number" min={1} step={1} value={feeValue} onChange={(event) => { setFeeValue(event.target.value); setDirty(true); }} /><p className="text-sm text-muted-foreground">Only the saved charge is updated. Previous application and payment records are preserved.</p><Button disabled={savingFee} onClick={handleSaveServiceCharge}>{savingFee ? 'Saving…' : 'Save service charge'}</Button></div>}
         </DialogContent>
       </Dialog>
 
