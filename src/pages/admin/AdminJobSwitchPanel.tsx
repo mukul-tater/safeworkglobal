@@ -51,6 +51,8 @@ export default function AdminJobSwitchPanel() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [fees, setFees] = useState<Record<string, string>>({});
+  // The rejection reason is required and saved on the payment (p_reason).
+  const [rejectNotes, setRejectNotes] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -133,7 +135,14 @@ export default function AdminJobSwitchPanel() {
               <p className="text-sm">
                 {payment.worker_name} · ₹{Number(payment.amount).toLocaleString('en-IN')} · {payment.transfer_method || payment.provider} · {payment.provider_ref || '—'}
               </p>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  className="h-9 w-48"
+                  placeholder="Reason (required to reject)"
+                  aria-label="Rejection reason"
+                  value={rejectNotes[payment.id] ?? ''}
+                  onChange={(e) => setRejectNotes((prev) => ({ ...prev, [payment.id]: e.target.value }))}
+                />
                 <Button
                   size="sm"
                   disabled={busy === payment.id}
@@ -156,7 +165,8 @@ export default function AdminJobSwitchPanel() {
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={busy === payment.id}
+                  disabled={busy === payment.id || !(rejectNotes[payment.id] ?? '').trim()}
+                  title={(rejectNotes[payment.id] ?? '').trim() ? undefined : 'Enter a reason first'}
                   onClick={() =>
                     void run(
                       payment.id,
@@ -164,6 +174,7 @@ export default function AdminJobSwitchPanel() {
                         const { error } = await supabase.rpc('admin_review_job_change_payment', {
                           p_payment_id: payment.id,
                           p_action: 'reject',
+                          p_reason: (rejectNotes[payment.id] ?? '').trim(),
                         });
                         if (error) throw new Error(error.message);
                       },

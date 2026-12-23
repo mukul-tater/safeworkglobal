@@ -1,6 +1,7 @@
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { adminNavGroups, adminProfileMenu } from "@/config/adminNav";
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import AdminPagination from "@/components/admin/AdminPagination";
+import { escapeIlike, useAdminPagedList, type PagedFetchArgs } from "@/hooks/useAdminPagedList";
 
 interface WorkerWithDocuments {
   user_id: string;
@@ -60,84 +63,143 @@ interface WorkerWithDocuments {
   }[];
 }
 
+const ID_DOCUMENT_TYPES = ['Aadhar', 'PAN Card', 'Passport', 'Identity Card', 'Driving License'];
+/** A document with no status yet counts as pending on this page. */
+const DOC_PENDING_FILTER = 'verification_status.is.null,verification_status.eq.pending';
+const SEARCH_ID_LIMIT = 100;
+
+type DocStatusFilter = 'all' | 'pending' | 'verified' | 'rejected';
+
+/**
+ * Workers with at least one ID document, paged by worker. `documents` carries every ID
+ * document for display; `match` / `pend` are id-only embeds used to filter workers.
+ */
+async function fetchIdWorkersPage({ from, to, search }: PagedFetchArgs, statusFilter: DocStatusFilter) {
+  const matchEmbed = 'match:worker_documents!inner(id)';
+  const pendingEmbed = statusFilter === 'verified' ? ',pend:worker_documents(id)' : '';
+  let query = supabase
+    .from('worker_profiles')
+    .select(
+      `id, user_id, nationality, ecr_status, documents:worker_documents(id, document_type, document_name, verification_status, file_url, uploaded_at), ${matchEmbed}${pendingEmbed}`,
+      { count: 'exact' },
+    )
+    .in('documents.document_type', ID_DOCUMENT_TYPES)
+    .order('uploaded_at', { referencedTable: 'documents', ascending: false })
+    .in('match.document_type', ID_DOCUMENT_TYPES)
+    .order('created_at', { ascending: false, nullsFirst: false })
+    .order('id')
+    .range(from, to);
+
+  if (statusFilter === 'pending') {
+    query = query.or(DOC_PENDING_FILTER, { referencedTable: 'match' });
+  } else if (statusFilter === 'rejected') {
+    query = query.eq('match.verification_status', 'rejected');
+  } else if (statusFilter === 'verified') {
+    // Has a verified ID document and no pending one.
+    query = query
+      .eq('match.verification_status', 'verified')
+      .in('pend.document_type', ID_DOCUMENT_TYPES)
+      .or(DOC_PENDING_FILTER, { referencedTable: 'pend' })
+      .is('pend', null);
+  }
+
+  if (search) {
+    const q = escapeIlike(search);
+    const { data: matches, error: matchError } = await supabase
+      .from('profiles')
+      .select('id')
+      .or(`full_name.ilike.%${q}%,email.ilike.%${q}%`)
+      .limit(SEARCH_ID_LIMIT);
+    if (matchError) throw new Error(matchError.message);
+    if (!matches?.length) return { rows: [] as WorkerWithDocuments[], total: 0 };
+    query = query.in('user_id', matches.map((m) => m.id));
+  }
+
+  const { data, error, count } = await query;
+  if (error) throw new Error(error.message);
+  const workerRows = (data || []) as unknown as {
+    user_id: string;
+    nationality: string | null;
+    ecr_status: string | null;
+    documents: { id: string; document_type: string; document_name: string; verification_status: string | null; file_url: string; uploaded_at: string | null }[];
+  }[];
+  const ids = workerRows.map((w) => w.user_id);
+  if (!ids.length) return { rows: [] as WorkerWithDocuments[], total: count ?? 0 };
+
+  // Profiles for this page's workers only.
+  const { data: profiles, error: profileError } = await supabase.from('profiles').select('id, full_name, email').in('id', ids);
+  if (profileError) throw new Error(profileError.message);
+  const profileById = new Map((profiles || []).map((p) => [p.id, p]));
+
+  const rows: WorkerWithDocuments[] = workerRows.map((w) => {
+    const profile = profileById.get(w.user_id);
+    return {
+      user_id: w.user_id,
+      full_name: profile?.full_name || null,
+      email: displayableEmail(profile?.email) || '',
+      nationality: w.nationality || null,
+      ecr_status: w.ecr_status || null,
+      documents: (w.documents || []).map((doc) => ({
+        id: doc.id,
+        document_type: doc.document_type,
+        document_name: doc.document_name,
+        verification_status: doc.verification_status || 'pending',
+        file_url: doc.file_url,
+        uploaded_at: doc.uploaded_at || '',
+      })),
+    };
+  });
+  return { rows, total: count ?? null };
+}
+
+async function countIdDocuments(status?: 'pending' | 'verified') {
+  let query = supabase
+    .from('worker_documents')
+    .select('id', { count: 'exact', head: true })
+    .in('document_type', ID_DOCUMENT_TYPES);
+  if (status === 'pending') query = query.or(DOC_PENDING_FILTER);
+  if (status === 'verified') query = query.eq('verification_status', 'verified');
+  const { count, error } = await query;
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
+async function countWorkersWithIdDocuments() {
+  const { count, error } = await supabase
+    .from('worker_profiles')
+    .select('id, match:worker_documents!inner(id)', { count: 'exact', head: true })
+    .in('match.document_type', ID_DOCUMENT_TYPES);
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
 export default function IDVerification() {
   const { user } = useAuth();
-  const [loading, setLoading] = useState(true);
-  const [workers, setWorkers] = useState<WorkerWithDocuments[]>([]);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<DocStatusFilter>("all");
+  const list = useAdminPagedList<WorkerWithDocuments>({
+    key: 'admin-id-verification',
+    fetchPage: (args) => fetchIdWorkersPage(args, statusFilter),
+    filters: [statusFilter],
+  });
+  const statsQuery = useQuery({
+    queryKey: ['admin-id-verification-stats'],
+    queryFn: async () => {
+      const [totalDocs, pendingDocs, verifiedDocs, workers] = await Promise.all([
+        countIdDocuments(), countIdDocuments('pending'), countIdDocuments('verified'), countWorkersWithIdDocuments(),
+      ]);
+      return { totalDocs, pendingDocs, verifiedDocs, workers };
+    },
+  });
+  const stats = statsQuery.data;
+  const stat = (value: number | undefined) => (value == null ? '—' : value.toLocaleString('en-US'));
+  const loadWorkers = () => {
+    void list.reload();
+    void statsQuery.refetch();
+  };
   const [selectedWorker, setSelectedWorker] = useState<WorkerWithDocuments | null>(null);
   const [selectedDoc, setSelectedDoc] = useState<WorkerWithDocuments['documents'][0] | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [verificationNotes, setVerificationNotes] = useState("");
-
-  useEffect(() => {
-    loadWorkers();
-  }, []);
-
-  const loadWorkers = async () => {
-    try {
-      setLoading(true);
-
-      // Get all worker profiles with ID documents
-      const { data: profiles, error: profileError } = await supabase
-        .from('profiles')
-        .select('id, full_name, email');
-
-      if (profileError) throw profileError;
-
-      // Get worker profiles
-      const { data: workerProfiles, error: wpError } = await supabase
-        .from('worker_profiles')
-        .select('user_id, nationality, ecr_status');
-
-      if (wpError) throw wpError;
-
-      // Get all ID documents
-      const { data: documents, error: docError } = await supabase
-        .from('worker_documents')
-        .select('*')
-        .in('document_type', ['Aadhar', 'PAN Card', 'Passport', 'Identity Card', 'Driving License'])
-        .order('uploaded_at', { ascending: false });
-
-      if (docError) throw docError;
-
-      // Combine data
-      const workersMap = new Map<string, WorkerWithDocuments>();
-
-      documents?.forEach(doc => {
-        const profile = profiles?.find(p => p.id === doc.worker_id);
-        const workerProfile = workerProfiles?.find(wp => wp.user_id === doc.worker_id);
-
-        if (!workersMap.has(doc.worker_id)) {
-          workersMap.set(doc.worker_id, {
-            user_id: doc.worker_id,
-            full_name: profile?.full_name || null,
-            email: displayableEmail(profile?.email) || '',
-            nationality: workerProfile?.nationality || null,
-            ecr_status: workerProfile?.ecr_status || null,
-            documents: []
-          });
-        }
-
-        workersMap.get(doc.worker_id)?.documents.push({
-          id: doc.id,
-          document_type: doc.document_type,
-          document_name: doc.document_name,
-          verification_status: doc.verification_status || 'pending',
-          file_url: doc.file_url,
-          uploaded_at: doc.uploaded_at
-        });
-      });
-
-      setWorkers(Array.from(workersMap.values()));
-    } catch (error) {
-      console.error('Error loading workers:', error);
-      toast.error("Failed to load verification data");
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleVerification = async (docId: string, status: 'verified' | 'rejected') => {
     if (!user) return;
@@ -159,6 +221,10 @@ export default function IDVerification() {
       toast.success(`Document ${status === 'verified' ? 'verified' : 'rejected'} successfully`);
       setSelectedDoc(null);
       setVerificationNotes("");
+      setSelectedWorker((current) => current && {
+        ...current,
+        documents: current.documents.map((d) => (d.id === docId ? { ...d, verification_status: status } : d)),
+      });
       loadWorkers();
     } catch (error) {
       console.error('Error updating verification:', error);
@@ -167,24 +233,6 @@ export default function IDVerification() {
       setVerifying(false);
     }
   };
-
-  const filteredWorkers = workers.filter(worker => {
-    const matchesSearch = 
-      worker.full_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      worker.email?.toLowerCase().includes(searchTerm.toLowerCase());
-
-    if (statusFilter === "all") return matchesSearch;
-    
-    const hasPendingDocs = worker.documents.some(d => d.verification_status === 'pending');
-    const hasVerifiedDocs = worker.documents.some(d => d.verification_status === 'verified');
-    const hasRejectedDocs = worker.documents.some(d => d.verification_status === 'rejected');
-
-    if (statusFilter === "pending") return matchesSearch && hasPendingDocs;
-    if (statusFilter === "verified") return matchesSearch && hasVerifiedDocs && !hasPendingDocs;
-    if (statusFilter === "rejected") return matchesSearch && hasRejectedDocs;
-
-    return matchesSearch;
-  });
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -198,6 +246,7 @@ export default function IDVerification() {
   };
 
   const formatDate = (dateString: string) => {
+    if (!dateString) return '—';
     return new Date(dateString).toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
@@ -205,10 +254,6 @@ export default function IDVerification() {
     });
   };
 
-  // Stats
-  const totalDocs = workers.reduce((acc, w) => acc + w.documents.length, 0);
-  const pendingDocs = workers.reduce((acc, w) => acc + w.documents.filter(d => d.verification_status === 'pending').length, 0);
-  const verifiedDocs = workers.reduce((acc, w) => acc + w.documents.filter(d => d.verification_status === 'verified').length, 0);
 
   return (
     <DashboardLayout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}>
@@ -222,7 +267,7 @@ export default function IDVerification() {
                   <FileText className="h-5 w-5 text-primary" />
                 </div>
                 <div>
-                  <p className="text-2xl font-bold">{totalDocs}</p>
+                  <p className="text-2xl font-bold">{stat(stats?.totalDocs)}</p>
                   <p className="text-sm text-muted-foreground">Total Documents</p>
                 </div>
               </div>
@@ -233,8 +278,8 @@ export default function IDVerification() {
                   <Clock className="h-5 w-5 text-warning" />
                 </div>
                 <div>
-                  <p className="text-2xl font-bold">{pendingDocs}</p>
-                  <p className="text-sm text-muted-foreground">Pending Review</p>
+                  <p className="text-2xl font-bold">{stat(stats?.pendingDocs)}</p>
+                  <p className="text-sm text-muted-foreground">Documents pending</p>
                 </div>
               </div>
             </Card>
@@ -244,7 +289,7 @@ export default function IDVerification() {
                   <CheckCircle className="h-5 w-5 text-success" />
                 </div>
                 <div>
-                  <p className="text-2xl font-bold">{verifiedDocs}</p>
+                  <p className="text-2xl font-bold">{stat(stats?.verifiedDocs)}</p>
                   <p className="text-sm text-muted-foreground">Verified</p>
                 </div>
               </div>
@@ -255,7 +300,7 @@ export default function IDVerification() {
                   <User className="h-5 w-5 text-primary" />
                 </div>
                 <div>
-                  <p className="text-2xl font-bold">{workers.length}</p>
+                  <p className="text-2xl font-bold">{stat(stats?.workers)}</p>
                   <p className="text-sm text-muted-foreground">Workers</p>
                 </div>
               </div>
@@ -269,18 +314,18 @@ export default function IDVerification() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search by name or email..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  value={list.searchInput}
+                  onChange={(e) => list.setSearchInput(e.target.value)}
                   className="pl-9"
                 />
               </div>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as DocStatusFilter)}>
                 <SelectTrigger className="w-full md:w-48">
                   <SelectValue placeholder="Filter by status" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Workers</SelectItem>
-                  <SelectItem value="pending">Pending Review</SelectItem>
+                  <SelectItem value="pending">Documents pending</SelectItem>
                   <SelectItem value="verified">Fully Verified</SelectItem>
                   <SelectItem value="rejected">Has Rejections</SelectItem>
                 </SelectContent>
@@ -289,11 +334,16 @@ export default function IDVerification() {
           </Card>
 
           {/* Workers List */}
-          {loading ? (
+          {list.loading ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
-          ) : filteredWorkers.length === 0 ? (
+          ) : list.error ? (
+            <Card className="p-12 text-center space-y-3">
+              <p className="text-destructive">Could not load verification data: {list.error.message}</p>
+              <Button variant="outline" onClick={() => list.reload()}>Retry</Button>
+            </Card>
+          ) : list.rows.length === 0 ? (
             <Card className="p-12 text-center">
               <Shield className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
               <h3 className="text-lg font-semibold mb-2">No ID documents to verify</h3>
@@ -314,7 +364,7 @@ export default function IDVerification() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredWorkers.map((worker) => {
+                  {list.rows.map((worker) => {
                     const pendingCount = worker.documents.filter(d => d.verification_status === 'pending').length;
                     const verifiedCount = worker.documents.filter(d => d.verification_status === 'verified').length;
                     
@@ -341,7 +391,7 @@ export default function IDVerification() {
                           {verifiedCount === worker.documents.length ? (
                             <Badge className="bg-success/10 text-success">All Verified</Badge>
                           ) : pendingCount > 0 ? (
-                            <Badge variant="secondary">Pending Review</Badge>
+                            <Badge variant="secondary">Documents pending</Badge>
                           ) : (
                             <Badge variant="outline">Partial</Badge>
                           )}
@@ -362,6 +412,9 @@ export default function IDVerification() {
                 </TableBody>
               </Table>
             </Card>
+          )}
+          {!list.error && (
+            <AdminPagination page={list.page} pageSize={list.pageSize} total={list.total} rowCount={list.rows.length} hasNext={list.hasNext} fetching={list.fetching} onPageChange={list.setPage} noun="workers" />
           )}
 
           {/* Worker Documents Dialog */}

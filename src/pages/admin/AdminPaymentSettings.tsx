@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAdminScopes } from '@/hooks/useAdminScopes';
 import {
   getPlatformPaymentSettings,
   loadPlatformPaymentSettings,
@@ -49,6 +50,9 @@ function parseAmount(label: string, raw: string): number {
 }
 
 export default function AdminPaymentSettings() {
+  const { can, loading: scopesLoading } = useAdminScopes();
+  // Changing fees and FX needs the finance scope; the server enforces it.
+  const readOnly = !can('finance');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [stored, setStored] = useState(true);
@@ -104,6 +108,7 @@ export default function AdminPaymentSettings() {
   }, []);
 
   const save = async () => {
+    if (readOnly) return;
     try {
       const gstRate = Number(gst);
       const gatewayRate = Number(gateway);
@@ -176,6 +181,13 @@ export default function AdminPaymentSettings() {
           <Loader2 className="h-5 w-5 animate-spin" />
         ) : (
           <>
+            {readOnly && !scopesLoading && (
+              <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                Read only. Changing fees, bank details and exchange rates needs the Finance role. Ask a
+                super admin to add it from Admin team.
+              </p>
+            )}
+            <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
             {!stored && (
               <p className="text-sm text-amber-800">
                 Showing the built-in amounts. Saving needs the payment settings migration applied on the database.
@@ -299,10 +311,13 @@ export default function AdminPaymentSettings() {
               </CardContent>
             </Card>
 
-            <Button onClick={() => void save()} disabled={saving}>
-              {saving && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
-              Save payment settings
-            </Button>
+            {!readOnly && (
+              <Button onClick={() => void save()} disabled={saving}>
+                {saving && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+                Save payment settings
+              </Button>
+            )}
+            </fieldset>
           </>
         )}
       </div>

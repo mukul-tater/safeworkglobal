@@ -134,7 +134,8 @@ export default function AdminBankTransferReview({
         <>
           <Textarea
             rows={2}
-            placeholder="Reason (required if rejecting)"
+            placeholder="Reason (required to reject)"
+            aria-label="Rejection reason"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />
@@ -150,10 +151,11 @@ export default function AdminBankTransferReview({
             <Button
               size="sm"
               variant="outline"
-              disabled={locked}
+              disabled={locked || !reason.trim()}
+              title={reason.trim() ? undefined : 'Enter a reason first'}
               onClick={() =>
                 void run(
-                  () => reviewBankTransferPayment(userId, 'reject', reason),
+                  () => reviewBankTransferPayment(userId, 'reject', reason.trim()),
                   'Bank transfer rejected',
                 )
               }

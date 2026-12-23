@@ -2,6 +2,8 @@ import { AdminWorkerProfileDialog } from "@/components/admin/AdminWorkerProfile"
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { adminNavGroups, adminProfileMenu } from "@/config/adminNav";
 import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,6 +20,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import { adminSetUserEnabled, adminSetUserRole } from "@/services/AdminService";
 import AdminDeleteUserButton from "@/components/admin/AdminDeleteUserButton";
 import AdminUserMediaSection from "@/components/admin/AdminUserMediaSection";
+import AdminPagination from "@/components/admin/AdminPagination";
+import { escapeIlike, useAdminPagedList, type PagedFetchArgs } from "@/hooks/useAdminPagedList";
+import type { Database } from "@/integrations/supabase/types";
 
 const BANNED_ACTIONS = new Set(["banned", "blocked", "suspended"]);
 
@@ -137,79 +142,227 @@ function detectFileType(url: string, rawType?: string): "image" | "video" | "pdf
   return "document";
 }
 
+/** Fields shown in the user details dialog (worker, employer or partner profile). */
+type ViewProfile = Partial<Record<
+  | "current_city" | "country" | "skill_level" | "availability" | "company_name" | "business_type" | "company_size"
+  | "center_name" | "owner_name" | "district" | "state" | "status",
+  string | null
+>> & {
+  years_of_experience?: number | null;
+  has_passport?: boolean | null;
+  onboarding_completed?: boolean | null;
+  follows_safety_standards?: boolean | null;
+};
+
+type AppRole = Database["public"]["Enums"]["app_role"];
+type KindFilter = (typeof KIND_OPTIONS)[number]["value"];
+type StatusFilter = "all" | "active" | "banned";
+
+/** Account kinds that come from a partner organisation type rather than a role. */
+const PARTNER_KIND_CODES: Partial<Record<KindFilter, string>> = { emitra: "SEN", trade_test: "SSVN", ra: "SRN" };
+const SEARCH_ID_LIMIT = 200;
+
+/** User ids with an active disable (ban / block / suspension). Paged past the response cap. */
+async function loadDisabledUserIds(): Promise<string[]> {
+  const ids = new Set<string>();
+  let offset = 0;
+  for (;;) {
+    const { data, error } = await supabase
+      .from("user_moderation")
+      .select("id, user_id")
+      .eq("is_active", true)
+      .in("action", Array.from(BANNED_ACTIONS))
+      .order("id")
+      .range(offset, offset + 999);
+    if (error) throw new Error(error.message);
+    if (!data?.length) break;
+    data.forEach((row) => ids.add(row.user_id));
+    offset += data.length;
+    if (data.length < 1000) break;
+  }
+  return Array.from(ids);
+}
+
+function profileSearchFilter(search: string) {
+  const q = escapeIlike(search);
+  return `full_name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%`;
+}
+
+async function searchProfileIds(search: string): Promise<string[]> {
+  const { data, error } = await supabase.from("profiles").select("id").or(profileSearchFilter(search)).limit(SEARCH_ID_LIMIT);
+  if (error) throw new Error(error.message);
+  return (data || []).map((row) => row.id);
+}
+
+/**
+ * The page's user ids, from the table that defines the selected account kind:
+ * profiles (all), partners by type code (e-Mitra / trade test / RA), or user_roles.
+ * Status is applied with the (small) set of disabled user ids.
+ */
+async function fetchUserIdsPage(
+  { from, to, search }: PagedFetchArgs,
+  kind: KindFilter,
+  status: StatusFilter,
+): Promise<{ ids: string[]; total: number | null }> {
+  const disabledIds = status === "all" ? [] : await loadDisabledUserIds();
+  if (status === "banned" && disabledIds.length === 0) return { ids: [], total: 0 };
+  const notDisabled = `(${disabledIds.join(",")})`;
+
+  if (kind === "all") {
+    let query = supabase
+      .from("profiles")
+      .select("id", { count: "exact" })
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to);
+    if (search) query = query.or(profileSearchFilter(search));
+    if (status === "banned") query = query.in("id", disabledIds);
+    if (status === "active" && disabledIds.length) query = query.not("id", "in", notDisabled);
+    const { data, error, count } = await query;
+    if (error) throw new Error(error.message);
+    return { ids: (data || []).map((row) => row.id), total: count ?? null };
+  }
+
+  const searchIds = search ? await searchProfileIds(search) : null;
+  if (searchIds && searchIds.length === 0) return { ids: [], total: 0 };
+
+  const partnerCode = PARTNER_KIND_CODES[kind];
+  if (partnerCode) {
+    let query = supabase
+      .from("partners")
+      .select("id, user_id, partner_types!inner(code)", { count: "exact" })
+      .eq("partner_types.code", partnerCode)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to);
+    if (searchIds) query = query.in("user_id", searchIds);
+    if (status === "banned") query = query.in("user_id", disabledIds);
+    if (status === "active" && disabledIds.length) query = query.not("user_id", "in", notDisabled);
+    const { data, error, count } = await query;
+    if (error) throw new Error(error.message);
+    return { ids: (data || []).map((row) => row.user_id), total: count ?? null };
+  }
+
+  let query = supabase
+    .from("user_roles")
+    .select("id, user_id", { count: "exact" })
+    .eq("role", kind as AppRole)
+    .order("created_at", { ascending: false, nullsFirst: false })
+    .order("id")
+    .range(from, to);
+  if (searchIds) query = query.in("user_id", searchIds);
+  if (status === "banned") query = query.in("user_id", disabledIds);
+  if (status === "active" && disabledIds.length) query = query.not("user_id", "in", notDisabled);
+  const { data, error, count } = await query;
+  if (error) throw new Error(error.message);
+  return { ids: (data || []).map((row) => row.user_id), total: count ?? null };
+}
+
+async function fetchUsersPage(args: PagedFetchArgs, kind: KindFilter, status: StatusFilter) {
+  const { ids: rawIds, total } = await fetchUserIdsPage(args, kind, status);
+  const ids = Array.from(new Set(rawIds));
+  if (ids.length === 0) return { rows: [] as User[], total };
+
+  // Roles, moderation and partner type for this page's ids only, one query each.
+  const [profilesRes, rolesRes, moderationsRes, partnersRes] = await Promise.all([
+    supabase.from("profiles").select("id, email, full_name, phone, created_at").in("id", ids),
+    supabase.from("user_roles").select("user_id, role").in("user_id", ids),
+    supabase.from("user_moderation").select("user_id, action, is_active").eq("is_active", true).in("user_id", ids),
+    supabase.from("partners").select("user_id, partner_types(code)").in("user_id", ids),
+  ]);
+  const failed = profilesRes.error || rolesRes.error || moderationsRes.error;
+  if (failed) throw new Error(failed.message);
+  if (partnersRes.error) console.error("Error loading partner types:", partnersRes.error);
+
+  const partnerTypeByUser = new Map<string, string>();
+  for (const link of partnersRes.data ?? []) {
+    const typeRow = link.partner_types as { code: string } | { code: string }[] | null;
+    const code = Array.isArray(typeRow) ? typeRow[0]?.code : typeRow?.code;
+    if (link.user_id && code) partnerTypeByUser.set(link.user_id, code);
+  }
+  const profileById = new Map((profilesRes.data || []).map((p) => [p.id, p]));
+  const roleByUser = new Map<string, string>();
+  for (const r of rolesRes.data || []) if (!roleByUser.has(r.user_id)) roleByUser.set(r.user_id, r.role);
+  const disabled = new Set((moderationsRes.data || []).filter((m) => BANNED_ACTIONS.has(m.action)).map((m) => m.user_id));
+
+  const rows: User[] = ids.flatMap((id) => {
+    const profile = profileById.get(id);
+    if (!profile) return [];
+    const role = roleByUser.get(id) || "worker";
+    const kindInfo = accountKind(role, partnerTypeByUser.get(id) ?? null);
+    return [{
+      id,
+      email: displayableEmail(profile.email) || "",
+      full_name: profile.full_name,
+      phone: profile.phone,
+      role,
+      kind: kindInfo.kind,
+      kindLabel: kindInfo.kindLabel,
+      is_banned: disabled.has(id),
+      joined: new Date(profile.created_at).toISOString().split("T")[0],
+    }];
+  });
+  return { rows, total };
+}
+
+async function headCount(build: () => PromiseLike<{ count: number | null; error: { message: string } | null }>) {
+  const { count, error } = await build();
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
+const partnerKindCount = (code: string) =>
+  headCount(() =>
+    supabase.from("partners").select("id, partner_types!inner(code)", { count: "exact", head: true }).eq("partner_types.code", code),
+  );
+
 export default function UserManagement() {
   const { user: currentUser } = useAuth();
-  const [users, setUsers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [actionType, setActionType] = useState<"ban" | "unban" | null>(null);
   const [reason, setReason] = useState("");
   const [showDialog, setShowDialog] = useState(false);
   const [roleUpdating, setRoleUpdating] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [kindFilter, setKindFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const list = useAdminPagedList<User>({
+    key: "admin-users",
+    fetchPage: (args) => fetchUsersPage(args, kindFilter, statusFilter),
+    filters: [kindFilter, statusFilter],
+  });
+  const users = list.rows;
+  const { setSearchInput } = list;
+  const [searchParams] = useSearchParams();
+  const initialQuery = searchParams.get("q");
+  // Global admin search can link here with ?q=<name>: open the list filtered.
+  useEffect(() => {
+    if (initialQuery) setSearchInput(initialQuery);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- apply the link's query once per change of `q`
+  }, [initialQuery]);
+  const statsQuery = useQuery({
+    queryKey: ["admin-users-stats"],
+    queryFn: async () => {
+      const [total, workers, emitra, tradeTest, ra, disabledIds] = await Promise.all([
+        headCount(() => supabase.from("profiles").select("id", { count: "exact", head: true })),
+        headCount(() => supabase.from("user_roles").select("id", { count: "exact", head: true }).eq("role", "worker")),
+        partnerKindCount("SEN"),
+        partnerKindCount("SSVN"),
+        partnerKindCount("SRN"),
+        loadDisabledUserIds(),
+      ]);
+      return { total, workers, emitra, tradeTest, ra, disabled: disabledIds.length };
+    },
+  });
+  const stats = statsQuery.data;
+  const fetchUsers = () => {
+    void list.reload();
+    void statsQuery.refetch();
+  };
   const [fullWorker, setFullWorker] = useState<User | null>(null);
   const [viewUser, setViewUser] = useState<User | null>(null);
-  const [viewProfile, setViewProfile] = useState<any>(null);
+  const [viewProfile, setViewProfile] = useState<ViewProfile | null>(null);
   const [viewMedia, setViewMedia] = useState<UserMediaItem[]>([]);
   const [mediaLoading, setMediaLoading] = useState(false);
-
-  useEffect(() => { fetchUsers(); }, []);
-
-  const fetchUsers = async () => {
-    try {
-      const { data: profiles, error: profilesError } = await supabase
-        .from("profiles")
-        .select("id, email, full_name, phone, created_at");
-      if (profilesError) throw profilesError;
-
-      const { data: roles, error: rolesError } = await supabase
-        .from("user_roles").select("user_id, role");
-      if (rolesError) throw rolesError;
-
-      const { data: moderations, error: moderationsError } = await supabase
-        .from("user_moderation").select("user_id, action, is_active").eq("is_active", true);
-      if (moderationsError) throw moderationsError;
-
-      const partnerTypeByUser = new Map<string, string>();
-      const { data: partnerLinks, error: partnerError } = await supabase
-        .from("partners")
-        .select("user_id, partner_types(code)");
-      if (partnerError) {
-        console.error("Error loading partner types:", partnerError);
-      }
-      for (const link of partnerLinks ?? []) {
-        const typeRow = link.partner_types as { code: string } | { code: string }[] | null;
-        const code = Array.isArray(typeRow) ? typeRow[0]?.code : typeRow?.code;
-        if (link.user_id && code) partnerTypeByUser.set(link.user_id, code);
-      }
-
-      const usersData: User[] = profiles.map((profile) => {
-        const userRole = roles.find((r) => r.user_id === profile.id);
-        const moderation = moderations.find((m) => m.user_id === profile.id);
-        const role = userRole?.role || "worker";
-        const kind = accountKind(role, partnerTypeByUser.get(profile.id) ?? null);
-        return {
-          id: profile.id,
-          email: displayableEmail(profile.email) || "",
-          full_name: profile.full_name,
-          phone: profile.phone,
-          role,
-          kind: kind.kind,
-          kindLabel: kind.kindLabel,
-          is_banned: moderation ? BANNED_ACTIONS.has(moderation.action) : false,
-          joined: new Date(profile.created_at).toISOString().split("T")[0],
-        };
-      });
-      setUsers(usersData);
-    } catch (error: any) {
-      console.error("Error fetching users:", error);
-      toast.error("Failed to load users");
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleBanUnban = async () => {
     if (!selectedUser || !actionType) return;
@@ -232,9 +385,9 @@ export default function UserManagement() {
       );
       setShowDialog(false); setReason(""); setSelectedUser(null); setActionType(null);
       fetchUsers();
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error updating user status:", error);
-      toast.error(error.message || "Failed to update user status");
+      toast.error((error instanceof Error && error.message) || "Failed to update user status");
     }
   };
 
@@ -250,9 +403,9 @@ export default function UserManagement() {
       toast.success(`Role updated to ${newRole}`);
       setViewUser((prev) => (prev?.id === user.id ? { ...prev, role: newRole } : prev));
       fetchUsers();
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error updating role:", error);
-      toast.error(error.message || "Failed to update role");
+      toast.error((error instanceof Error && error.message) || "Failed to update role");
     } finally {
       setRoleUpdating(false);
     }
@@ -268,7 +421,7 @@ export default function UserManagement() {
     try {
       if (user.role === "worker") {
         const { data: profile } = await supabase.from("worker_profiles").select("*").eq("user_id", user.id).maybeSingle();
-        setViewProfile(profile);
+        setViewProfile(profile as ViewProfile | null);
 
         const [docsRes, skillMediaRes, videosRes] = await Promise.all([
           supabase
@@ -366,7 +519,7 @@ export default function UserManagement() {
         setViewMedia(items);
       } else if (user.role === "employer") {
         const { data: profile } = await supabase.from("employer_profiles").select("*").eq("user_id", user.id).maybeSingle();
-        setViewProfile(profile);
+        setViewProfile(profile as ViewProfile | null);
 
         const items: UserMediaItem[] = [];
         if (profile?.company_logo_url) {
@@ -395,7 +548,7 @@ export default function UserManagement() {
         setViewMedia(items);
       } else if (user.role === "partner") {
         const { data: profile } = await supabase.from("partner_profiles").select("*").eq("user_id", user.id).maybeSingle();
-        setViewProfile(profile);
+        setViewProfile(profile as ViewProfile | null);
 
         const items: UserMediaItem[] = [];
         if (profile) {
@@ -409,8 +562,8 @@ export default function UserManagement() {
             ["owner_photo_url", "Owner Photo"],
           ];
           for (const [key, label] of partnerDocFields) {
-            const rawPath = (profile as Record<string, any>)[key];
-            if (rawPath) {
+            const rawPath = (profile as Record<string, unknown>)[key];
+            if (typeof rawPath === "string" && rawPath) {
               const { data: signed } = await supabase.storage
                 .from("partner-documents")
                 .createSignedUrl(rawPath, 3600);
@@ -435,19 +588,7 @@ export default function UserManagement() {
     }
   };
 
-  const filteredUsers = users.filter((user) => {
-    const matchesSearch = !searchQuery || 
-      user.full_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      user.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      user.phone?.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesRole = kindFilter === "all" || user.kind === kindFilter;
-    const matchesStatus = statusFilter === "all" ||
-      (statusFilter === "active" && !user.is_banned) ||
-      (statusFilter === "banned" && user.is_banned);
-    return matchesSearch && matchesRole && matchesStatus;
-  });
-
-  if (loading) {
+  if (list.loading) {
     return (
       <DashboardLayout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}>
         <h1 className="text-2xl md:text-3xl font-bold mb-6">User Management</h1>
@@ -461,7 +602,7 @@ export default function UserManagement() {
       <h1 className="text-2xl md:text-3xl font-bold mb-2">User Management</h1>
       <p className="text-muted-foreground text-sm mb-6">
         Disable, enable, or delete any account — workers, employers, e-Mitra, trade test centres, RAs, and other partners.
-        {" "}{users.length} total. Disable blocks sign-in. Delete permanently removes the account.
+        {" "}{stats ? `${stats.total.toLocaleString("en-IN")} total. ` : ""} Disable blocks sign-in. Delete permanently removes the account.
       </p>
 
       {/* Filters */}
@@ -469,9 +610,9 @@ export default function UserManagement() {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input placeholder="Search by name, email, or phone..." className="pl-9"
-            value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+            value={list.searchInput} onChange={(e) => list.setSearchInput(e.target.value)} />
         </div>
-        <Select value={kindFilter} onValueChange={setKindFilter}>
+        <Select value={kindFilter} onValueChange={(value) => setKindFilter(value as KindFilter)}>
           <SelectTrigger className="w-full sm:w-44"><SelectValue placeholder="Account type" /></SelectTrigger>
           <SelectContent>
             {KIND_OPTIONS.map((option) => (
@@ -479,7 +620,7 @@ export default function UserManagement() {
             ))}
           </SelectContent>
         </Select>
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
+        <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as StatusFilter)}>
           <SelectTrigger className="w-full sm:w-40"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Status</SelectItem>
@@ -492,15 +633,15 @@ export default function UserManagement() {
       {/* Stats row */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
         {[
-          { label: "Total", value: users.length, color: "text-primary" },
-          { label: "Workers", value: users.filter(u => u.kind === "worker").length, color: "text-success" },
-          { label: "e-Mitra", value: users.filter(u => u.kind === "emitra").length, color: "text-primary" },
-          { label: "Trade test", value: users.filter(u => u.kind === "trade_test").length, color: "text-primary" },
-          { label: "RA", value: users.filter(u => u.kind === "ra").length, color: "text-primary" },
-          { label: "Disabled", value: users.filter(u => u.is_banned).length, color: "text-destructive" },
+          { label: "Total", value: stats?.total, color: "text-primary" },
+          { label: "Workers", value: stats?.workers, color: "text-success" },
+          { label: "e-Mitra", value: stats?.emitra, color: "text-primary" },
+          { label: "Trade test", value: stats?.tradeTest, color: "text-primary" },
+          { label: "RA", value: stats?.ra, color: "text-primary" },
+          { label: "Disabled", value: stats?.disabled, color: "text-destructive" },
         ].map(s => (
           <Card key={s.label} className="p-3 text-center">
-            <p className={`text-2xl font-bold ${s.color}`}>{s.value}</p>
+            <p className={`text-2xl font-bold ${s.color}`}>{s.value?.toLocaleString("en-IN") ?? "—"}</p>
             <p className="text-xs text-muted-foreground">{s.label}</p>
           </Card>
         ))}
@@ -508,9 +649,14 @@ export default function UserManagement() {
 
       {/* User list */}
       <div className="space-y-3">
-        {filteredUsers.length === 0 ? (
+        {list.error ? (
+          <Card className="p-8 text-center">
+            <p className="text-destructive mb-3">Could not load users: {list.error.message}</p>
+            <Button variant="outline" onClick={() => list.reload()}>Retry</Button>
+          </Card>
+        ) : users.length === 0 ? (
           <p className="text-center text-muted-foreground py-8">No users match your filters</p>
-        ) : filteredUsers.map((user) => (
+        ) : users.map((user) => (
           <Card key={user.id} className="p-4 md:p-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex-1 min-w-0">
@@ -556,6 +702,9 @@ export default function UserManagement() {
             </div>
           </Card>
         ))}
+        {!list.error && (
+          <AdminPagination page={list.page} pageSize={list.pageSize} total={list.total} rowCount={users.length} hasNext={list.hasNext} fetching={list.fetching} onPageChange={list.setPage} noun="users" />
+        )}
       </div>
 
       {/* Ban/Unban Dialog */}

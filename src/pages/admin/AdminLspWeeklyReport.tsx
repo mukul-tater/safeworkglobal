@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { Download, Loader2, RefreshCw } from 'lucide-react';
+import { AdminAnalyticsError } from '@/components/admin/AdminAnalyticsError';
 
 type ReportRow = {
   partner_profile_id: string;
@@ -20,7 +21,6 @@ type ReportRow = {
   registered_users: number;
 };
 
-const sb = supabase as any;
 const IST_OFFSET = '+05:30';
 
 function asDateInput(date: Date): string {
@@ -51,7 +51,8 @@ export default function AdminLspWeeklyReport() {
   const [from, setFrom] = useState(defaults.from);
   const [to, setTo] = useState(defaults.to);
   const [rows, setRows] = useState<ReportRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<Error | null>(null);
 
   const load = async () => {
     if (!from || !to || from >= to) {
@@ -59,13 +60,19 @@ export default function AdminLspWeeklyReport() {
       return;
     }
     setLoading(true);
-    const { data, error } = await sb.rpc('admin_lsp_weekly_registrations', {
+    setLoadError(null);
+    const { data, error } = await supabase.rpc('admin_lsp_weekly_registrations', {
       p_lsp_code: '1STOPAKSH',
       p_from: `${from}T00:00:00${IST_OFFSET}`,
       p_to: `${to}T00:00:00${IST_OFFSET}`,
     });
-    if (error) toast.error(error.message);
-    setRows((data ?? []) as ReportRow[]);
+    if (error) {
+      // Never show an empty report (0 registrations) for a failed load.
+      setLoadError(new Error(error.message));
+      setRows([]);
+    } else {
+      setRows((data ?? []) as ReportRow[]);
+    }
     setLoading(false);
   };
 
@@ -126,10 +133,13 @@ export default function AdminLspWeeklyReport() {
           </CardContent>
         </Card>
 
+        {loadError ? (
+          <AdminAnalyticsError title="Report could not be loaded" error={loadError} onRetry={() => void load()} retrying={loading} />
+        ) : (
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-4">
             <div>
-              <CardTitle>{total} registered users</CardTitle>
+              <CardTitle>{loading && rows.length === 0 ? 'Loading…' : `${total} registered users`}</CardTitle>
               <p className="mt-1 text-sm text-muted-foreground">Across {rows.length} attributed eMitra partner accounts</p>
             </div>
             <Button variant="outline" onClick={downloadCsv} disabled={loading || rows.length === 0}>
@@ -158,6 +168,7 @@ export default function AdminLspWeeklyReport() {
             </div>
           </CardContent>
         </Card>
+        )}
       </div>
     </DashboardLayout>
   );

@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useState } from 'react';
-import { Home, LogIn, Menu, Shield, UserPlus } from 'lucide-react';
+import { Home, LogIn, Menu, Shield } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import AboutLanguageToggle from '@/components/AboutLanguageToggle';
 import { Button } from '@/components/ui/button';
@@ -16,7 +16,6 @@ interface Props {
 
 const publicNav = [
   { path: '/admin/login', label: 'Admin Sign In', icon: LogIn },
-  { path: '/admin/register', label: 'Create Admin Account', icon: UserPlus },
   { path: '/', label: 'Back to Home', icon: Home },
 ] as const;
 
@@ -92,7 +91,10 @@ export default function AdminLayout({
           <AboutLanguageToggle labeled />
           <div className="flex items-start gap-2.5 px-1 text-xs text-muted-foreground leading-relaxed">
             <Shield className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-            <p>Restricted access for SafeWork Global administrators only.</p>
+            <p>
+              Restricted access for SafeWork Global administrators only. New admins are added by a
+              super admin from Admin team.
+            </p>
           </div>
         </div>
       </aside>

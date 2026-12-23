@@ -1,6 +1,6 @@
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { adminNavGroups, adminProfileMenu } from "@/config/adminNav";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { Mail, Eye, Loader2, Inbox } from "lucide-react";
+import { Mail, Eye, Loader2, Inbox, Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import AdminPagination from "@/components/admin/AdminPagination";
+import { escapeIlike, useAdminPagedList, type PagedFetchArgs } from "@/hooks/useAdminPagedList";
 
 interface ContactSubmission {
   id: string;
@@ -30,32 +33,33 @@ const statusOptions = [
   { value: "closed", label: "Closed", variant: "outline" as const },
 ];
 
+async function fetchSubmissionsPage({ from, to, search }: PagedFetchArgs, status: string) {
+  let query = supabase
+    .from('contact_submissions')
+    .select('id, name, email, subject, message, status, created_at, responded_at', { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .range(from, to);
+  if (status !== 'all') query = query.eq('status', status);
+  if (search) {
+    const q = escapeIlike(search);
+    query = query.or(`name.ilike.%${q}%,email.ilike.%${q}%,subject.ilike.%${q}%,message.ilike.%${q}%`);
+  }
+  const { data, error, count } = await query;
+  if (error) throw new Error(error.message);
+  return { rows: (data || []) as ContactSubmission[], total: count ?? null };
+}
+
 export default function ContactSubmissions() {
-  const [submissions, setSubmissions] = useState<ContactSubmission[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const list = useAdminPagedList<ContactSubmission>({
+    key: 'admin-contact-submissions',
+    fetchPage: (args) => fetchSubmissionsPage(args, statusFilter),
+    filters: [statusFilter],
+  });
+  const submissions = list.rows;
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [selectedSubmission, setSelectedSubmission] = useState<ContactSubmission | null>(null);
-
-  useEffect(() => {
-    fetchSubmissions();
-  }, []);
-
-  const fetchSubmissions = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('contact_submissions')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      setSubmissions(data || []);
-    } catch (error) {
-      console.error('Error fetching submissions:', error);
-      toast.error("Failed to load submissions");
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const updateStatus = async (id: string, newStatus: string) => {
     setUpdatingId(id);
@@ -72,9 +76,7 @@ export default function ContactSubmissions() {
 
       if (error) throw error;
 
-      setSubmissions(prev => 
-        prev.map(s => s.id === id ? { ...s, ...updateData } : s)
-      );
+      await list.reload();
       toast.success("Status updated");
     } catch (error) {
       console.error('Error updating status:', error);
@@ -89,7 +91,7 @@ export default function ContactSubmissions() {
     return <Badge variant={option.variant}>{option.label}</Badge>;
   };
 
-  if (loading) {
+  if (list.loading) {
     return (
       <DashboardLayout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}>
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -103,18 +105,40 @@ export default function ContactSubmissions() {
             <div className="flex items-center gap-3">
               <Mail className="h-6 w-6 text-primary" />
               <h1 className="text-2xl font-bold">Contact Submissions</h1>
-              <Badge variant="secondary" className="ml-2">{submissions.length}</Badge>
+              {list.total != null && <Badge variant="secondary" className="ml-2">{list.total.toLocaleString('en-IN')}</Badge>}
             </div>
 
             <Card>
-              <CardHeader>
+              <CardHeader className="space-y-3">
                 <CardTitle className="text-lg">All Submissions</CardTitle>
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                    <Input placeholder="Search name, email, subject or message..." className="pl-9" value={list.searchInput} onChange={(e) => list.setSearchInput(e.target.value)} />
+                  </div>
+                  <Select value={statusFilter} onValueChange={setStatusFilter}>
+                    <SelectTrigger className="w-full sm:w-[160px]" aria-label="Filter by status">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All statuses</SelectItem>
+                      {statusOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </CardHeader>
               <CardContent>
-                {submissions.length === 0 ? (
+                {list.error ? (
+                  <div className="text-center py-12 space-y-3">
+                    <p className="text-destructive">Could not load submissions: {list.error.message}</p>
+                    <Button variant="outline" onClick={() => list.reload()}>Retry</Button>
+                  </div>
+                ) : submissions.length === 0 ? (
                   <div className="text-center py-12">
                     <Inbox className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                    <p className="text-muted-foreground">No contact submissions yet</p>
+                    <p className="text-muted-foreground">{list.search || statusFilter !== "all" ? "No submissions match your filters" : "No contact submissions yet"}</p>
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
@@ -220,6 +244,9 @@ export default function ContactSubmissions() {
                       </TableBody>
                     </Table>
                   </div>
+                )}
+                {!list.error && (
+                  <AdminPagination page={list.page} pageSize={list.pageSize} total={list.total} rowCount={submissions.length} hasNext={list.hasNext} fetching={list.fetching} onPageChange={list.setPage} noun="submissions" />
                 )}
               </CardContent>
             </Card>

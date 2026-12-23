@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { adminDeleteUser } from "@/services/AdminService";
+import { useAdminScopes } from "@/hooks/useAdminScopes";
 
 interface AdminDeleteUserButtonProps {
   userId: string;
@@ -36,8 +37,10 @@ export default function AdminDeleteUserButton({
   const { user: currentUser } = useAuth();
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const { can } = useAdminScopes();
 
-  if (userId === currentUser?.id || userRole === "admin") {
+  // Deleting users needs the super scope; the server enforces it, this only hides the button.
+  if (userId === currentUser?.id || userRole === "admin" || !can("super")) {
     return null;
   }
 

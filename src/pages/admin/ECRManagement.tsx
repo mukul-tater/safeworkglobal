@@ -1,6 +1,7 @@
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { adminNavGroups, adminProfileMenu } from "@/config/adminNav";
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
+import AdminPagination from "@/components/admin/AdminPagination";
+import { escapeIlike, useAdminPagedList, type PagedFetchArgs } from "@/hooks/useAdminPagedList";
 
 interface WorkerECRData {
   user_id: string;
@@ -63,83 +66,121 @@ const ECR_CATEGORIES = [
   { value: 'EXEMPTED', label: 'Exempted', description: 'Not applicable (non-Indian nationals)' },
 ];
 
+const SEARCH_ID_LIMIT = 100;
+const NOT_CHECKED_FILTER = 'ecr_status.is.null,ecr_status.eq.not_checked';
+const ECNR_STATUSES = ['not_required', 'exempted'];
+
+type EcrStatusFilter = 'all' | 'not_checked' | 'required' | 'not_required';
+
+/**
+ * worker_profiles scoped to the ECR list: Indian nationals, or anyone not yet checked.
+ * Each status filter is a subset of that scope, so it replaces the scope filter.
+ */
+function ecrScope(statusFilter: EcrStatusFilter, head = false) {
+  const query = supabase
+    .from('worker_profiles')
+    .select('id, user_id, nationality, ecr_status, ecr_category, has_passport', { count: 'exact', head });
+  switch (statusFilter) {
+    case 'not_checked':
+      return query.or(NOT_CHECKED_FILTER);
+    case 'required':
+      return query.eq('ecr_status', 'required').ilike('nationality', '%india%');
+    case 'not_required':
+      return query.in('ecr_status', ECNR_STATUSES).ilike('nationality', '%india%');
+    default:
+      return query.or(`nationality.ilike.%india%,${NOT_CHECKED_FILTER}`);
+  }
+}
+
+async function fetchEcrPage({ from, to, search }: PagedFetchArgs, statusFilter: EcrStatusFilter) {
+  let query = ecrScope(statusFilter)
+    .order('created_at', { ascending: false, nullsFirst: false })
+    .order('id')
+    .range(from, to);
+  if (search) {
+    const q = escapeIlike(search);
+    const { data: matches, error: matchError } = await supabase
+      .from('profiles')
+      .select('id')
+      .or(`full_name.ilike.%${q}%,email.ilike.%${q}%`)
+      .limit(SEARCH_ID_LIMIT);
+    if (matchError) throw new Error(matchError.message);
+    if (!matches?.length) return { rows: [] as WorkerECRData[], total: 0 };
+    query = query.in('user_id', matches.map((m) => m.id));
+  }
+  const { data: workerProfiles, error, count } = await query;
+  if (error) throw new Error(error.message);
+  const ids = (workerProfiles || []).map((wp) => wp.user_id);
+  if (!ids.length) return { rows: [] as WorkerECRData[], total: count ?? 0 };
+
+  // Profiles and documents for this page's workers only.
+  const [profilesRes, docsRes] = await Promise.all([
+    supabase.from('profiles').select('id, full_name, email').in('id', ids),
+    supabase
+      .from('worker_documents')
+      .select('worker_id, verification_status, document_type')
+      .in('worker_id', ids)
+      .in('document_type', ['Passport', 'Educational Certificate']),
+  ]);
+  if (profilesRes.error) throw new Error(profilesRes.error.message);
+  if (docsRes.error) throw new Error(docsRes.error.message);
+  const profileById = new Map((profilesRes.data || []).map((p) => [p.id, p]));
+  const verified = new Set(
+    (docsRes.data || [])
+      .filter((d) => d.verification_status === 'verified')
+      .map((d) => `${d.worker_id}:${d.document_type}`),
+  );
+
+  const rows: WorkerECRData[] = (workerProfiles || []).map((wp) => {
+    const profile = profileById.get(wp.user_id);
+    return {
+      user_id: wp.user_id,
+      full_name: profile?.full_name || null,
+      email: displayableEmail(profile?.email) || '',
+      nationality: wp.nationality,
+      ecr_status: wp.ecr_status,
+      ecr_category: wp.ecr_category,
+      has_passport: wp.has_passport || false,
+      passport_verified: verified.has(`${wp.user_id}:Passport`),
+      education_proof_verified: verified.has(`${wp.user_id}:Educational Certificate`),
+    };
+  });
+  return { rows, total: count ?? null };
+}
+
+async function countEcr(statusFilter: EcrStatusFilter) {
+  const { count, error } = await ecrScope(statusFilter, true);
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
 export default function ECRManagement() {
   const { user } = useAuth();
-  const [loading, setLoading] = useState(true);
-  const [workers, setWorkers] = useState<WorkerECRData[]>([]);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<EcrStatusFilter>("all");
+  const list = useAdminPagedList<WorkerECRData>({
+    key: 'admin-ecr',
+    fetchPage: (args) => fetchEcrPage(args, statusFilter),
+    filters: [statusFilter],
+  });
+  const countsQuery = useQuery({
+    queryKey: ['admin-ecr-counts'],
+    queryFn: async () => {
+      const [total, notChecked, ecrRequired, ecnr] = await Promise.all([
+        countEcr('all'), countEcr('not_checked'), countEcr('required'), countEcr('not_required'),
+      ]);
+      return { total, notChecked, ecrRequired, ecnr };
+    },
+  });
+  const counts = countsQuery.data;
+  const loadWorkers = () => {
+    void list.reload();
+    void countsQuery.refetch();
+  };
   const [selectedWorker, setSelectedWorker] = useState<WorkerECRData | null>(null);
   const [updating, setUpdating] = useState(false);
   const [newEcrStatus, setNewEcrStatus] = useState<string>("");
   const [newEcrCategory, setNewEcrCategory] = useState<string>("");
   const [notes, setNotes] = useState("");
-
-  useEffect(() => {
-    loadWorkers();
-  }, []);
-
-  const loadWorkers = async () => {
-    try {
-      setLoading(true);
-
-      // Get all profiles
-      const { data: profiles, error: profileError } = await supabase
-        .from('profiles')
-        .select('id, full_name, email');
-
-      if (profileError) throw profileError;
-
-      // Get worker profiles
-      const { data: workerProfiles, error: wpError } = await supabase
-        .from('worker_profiles')
-        .select('user_id, nationality, ecr_status, ecr_category, has_passport');
-
-      if (wpError) throw wpError;
-
-      // Get passport documents
-      const { data: passportDocs, error: docError } = await supabase
-        .from('worker_documents')
-        .select('worker_id, verification_status, document_type')
-        .in('document_type', ['Passport', 'Educational Certificate']);
-
-      if (docError) throw docError;
-
-      // Combine data
-      const workersData: WorkerECRData[] = workerProfiles?.map(wp => {
-        const profile = profiles?.find(p => p.id === wp.user_id);
-        const passportDoc = passportDocs?.find(d => d.worker_id === wp.user_id && d.document_type === 'Passport');
-        const educationDoc = passportDocs?.find(d => d.worker_id === wp.user_id && d.document_type === 'Educational Certificate');
-
-        return {
-          user_id: wp.user_id,
-          full_name: profile?.full_name || null,
-          email: displayableEmail(profile?.email) || '',
-          nationality: wp.nationality,
-          ecr_status: wp.ecr_status,
-          ecr_category: wp.ecr_category,
-          has_passport: wp.has_passport || false,
-          passport_verified: passportDoc?.verification_status === 'verified',
-          education_proof_verified: educationDoc?.verification_status === 'verified'
-        };
-      }) || [];
-
-      // Filter to only show Indian nationals or those needing ECR check
-      const indianWorkers = workersData.filter(w => 
-        w.nationality === 'India' || 
-        w.nationality?.toLowerCase().includes('india') ||
-        w.ecr_status === 'not_checked' ||
-        !w.ecr_status
-      );
-
-      setWorkers(indianWorkers);
-    } catch (error) {
-      console.error('Error loading workers:', error);
-      toast.error("Failed to load ECR data");
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleUpdateECR = async () => {
     if (!user || !selectedWorker || !newEcrStatus) return;
@@ -188,19 +229,6 @@ export default function ECRManagement() {
     }
   };
 
-  const filteredWorkers = workers.filter(worker => {
-    const matchesSearch = 
-      worker.full_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      worker.email?.toLowerCase().includes(searchTerm.toLowerCase());
-
-    if (statusFilter === "all") return matchesSearch;
-    if (statusFilter === "not_checked") return matchesSearch && (!worker.ecr_status || worker.ecr_status === 'not_checked');
-    if (statusFilter === "required") return matchesSearch && worker.ecr_status === 'required';
-    if (statusFilter === "not_required") return matchesSearch && (worker.ecr_status === 'not_required' || worker.ecr_status === 'exempted');
-
-    return matchesSearch;
-  });
-
   const getECRBadge = (status: string | null, category: string | null) => {
     if (!status || status === 'not_checked') {
       return <Badge variant="secondary">Not Checked</Badge>;
@@ -214,10 +242,7 @@ export default function ECRManagement() {
     return <Badge variant="secondary">{category || status}</Badge>;
   };
 
-  // Stats
-  const notChecked = workers.filter(w => !w.ecr_status || w.ecr_status === 'not_checked').length;
-  const ecrRequired = workers.filter(w => w.ecr_status === 'required').length;
-  const ecnr = workers.filter(w => w.ecr_status === 'not_required' || w.ecr_status === 'exempted').length;
+  const stat = (value: number | undefined) => (value == null ? '—' : value.toLocaleString('en-IN'));
 
   return (
     <DashboardLayout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}>
@@ -246,7 +271,7 @@ export default function ECRManagement() {
                   <User className="h-5 w-5 text-primary" />
                 </div>
                 <div>
-                  <p className="text-2xl font-bold">{workers.length}</p>
+                  <p className="text-2xl font-bold">{stat(counts?.total)}</p>
                   <p className="text-sm text-muted-foreground">Total Workers</p>
                 </div>
               </div>
@@ -257,7 +282,7 @@ export default function ECRManagement() {
                   <Clock className="h-5 w-5 text-warning" />
                 </div>
                 <div>
-                  <p className="text-2xl font-bold">{notChecked}</p>
+                  <p className="text-2xl font-bold">{stat(counts?.notChecked)}</p>
                   <p className="text-sm text-muted-foreground">Not Checked</p>
                 </div>
               </div>
@@ -268,7 +293,7 @@ export default function ECRManagement() {
                   <AlertCircle className="h-5 w-5 text-orange-500" />
                 </div>
                 <div>
-                  <p className="text-2xl font-bold">{ecrRequired}</p>
+                  <p className="text-2xl font-bold">{stat(counts?.ecrRequired)}</p>
                   <p className="text-sm text-muted-foreground">ECR Required</p>
                 </div>
               </div>
@@ -279,7 +304,7 @@ export default function ECRManagement() {
                   <CheckCircle className="h-5 w-5 text-success" />
                 </div>
                 <div>
-                  <p className="text-2xl font-bold">{ecnr}</p>
+                  <p className="text-2xl font-bold">{stat(counts?.ecnr)}</p>
                   <p className="text-sm text-muted-foreground">ECNR / Exempted</p>
                 </div>
               </div>
@@ -293,12 +318,12 @@ export default function ECRManagement() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search by name or email..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  value={list.searchInput}
+                  onChange={(e) => list.setSearchInput(e.target.value)}
                   className="pl-9"
                 />
               </div>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as EcrStatusFilter)}>
                 <SelectTrigger className="w-full md:w-48">
                   <SelectValue placeholder="Filter by status" />
                 </SelectTrigger>
@@ -313,11 +338,16 @@ export default function ECRManagement() {
           </Card>
 
           {/* Workers List */}
-          {loading ? (
+          {list.loading ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
-          ) : filteredWorkers.length === 0 ? (
+          ) : list.error ? (
+            <Card className="p-12 text-center space-y-3">
+              <p className="text-destructive">Could not load ECR data: {list.error.message}</p>
+              <Button variant="outline" onClick={() => list.reload()}>Retry</Button>
+            </Card>
+          ) : list.rows.length === 0 ? (
             <Card className="p-12 text-center">
               <Plane className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
               <h3 className="text-lg font-semibold mb-2">No workers to review</h3>
@@ -338,7 +368,7 @@ export default function ECRManagement() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredWorkers.map((worker) => (
+                  {list.rows.map((worker) => (
                     <TableRow key={worker.user_id}>
                       <TableCell>
                         <div>
@@ -389,6 +419,9 @@ export default function ECRManagement() {
                 </TableBody>
               </Table>
             </Card>
+          )}
+          {!list.error && (
+            <AdminPagination page={list.page} pageSize={list.pageSize} total={list.total} rowCount={list.rows.length} hasNext={list.hasNext} fetching={list.fetching} onPageChange={list.setPage} noun="workers" />
           )}
 
           {/* Update ECR Dialog */}

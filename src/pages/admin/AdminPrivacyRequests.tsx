@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Search } from "lucide-react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { adminNavGroups, adminProfileMenu } from "@/config/adminNav";
 import { supabase } from "@/integrations/supabase/client";
@@ -9,7 +11,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import AdminPagination from "@/components/admin/AdminPagination";
+import { escapeIlike, useAdminPagedList, type PagedFetchArgs } from "@/hooks/useAdminPagedList";
 
 type PrivacyRequestRow = {
   id: string;
@@ -35,40 +40,47 @@ const isClosed = (status: string) => status === "completed" || status === "decli
 const daysUntilTarget = (createdAt: string) =>
   Math.ceil((new Date(createdAt).getTime() + 30 * 24 * 60 * 60 * 1000 - Date.now()) / (24 * 60 * 60 * 1000));
 
+async function fetchPrivacyPage({ from, to, search }: PagedFetchArgs) {
+  let query = supabase
+    .from("privacy_requests")
+    .select("id, requester_id, request_type, details, status, response_summary, created_at, updated_at", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(from, to);
+  if (search) {
+    const q = escapeIlike(search);
+    query = query.or(`details.ilike.%${q}%,request_type.ilike.%${q}%,status.ilike.%${q}%,response_summary.ilike.%${q}%`);
+  }
+  const { data, error, count } = await query;
+  if (error) throw new Error(error.message);
+  return { rows: (data || []) as PrivacyRequestRow[], total: count ?? null };
+}
+
 export default function AdminPrivacyRequests() {
   const { user } = useAuth();
-  const [rows, setRows] = useState<PrivacyRequestRow[]>([]);
-  const [profiles, setProfiles] = useState<Record<string, { full_name: string | null; email: string | null }>>({});
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const list = useAdminPagedList<PrivacyRequestRow>({ key: "admin-privacy-requests", fetchPage: fetchPrivacyPage });
+  const rows = list.rows;
+  const requesterIds = [...new Set(rows.map((row) => row.requester_id).filter((id): id is string => Boolean(id)))].sort();
+  // Requester profiles for the current page only, in one query.
+  const { data: profiles = {} } = useQuery({
+    queryKey: ["admin-privacy-profiles", requesterIds],
+    enabled: requesterIds.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("profiles").select("id,full_name,email").in("id", requesterIds);
+      if (error) throw new Error(error.message);
+      return Object.fromEntries((data || []).map((profile) => [profile.id, profile])) as Record<string, { full_name: string | null; email: string | null }>;
+    },
+  });
+  const [selected, setSelected] = useState<PrivacyRequestRow | null>(null);
   const [status, setStatus] = useState("received");
   const [response, setResponse] = useState("");
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const selected = useMemo(() => rows.find((row) => row.id === selectedId) || null, [rows, selectedId]);
 
-  const load = async () => {
-    setLoading(true);
-    const { data, error } = await supabase.from("privacy_requests").select("*").order("created_at", { ascending: false });
-    if (error) {
-      toast.error("Could not load privacy requests");
-      setLoading(false);
-      return;
-    }
-    const nextRows = (data || []) as PrivacyRequestRow[];
-    setRows(nextRows);
-    const ids = [...new Set(nextRows.map((row) => row.requester_id).filter((id): id is string => Boolean(id)))];
-    if (ids.length) {
-      const { data: profileRows } = await supabase.from("profiles").select("id,full_name,email").in("id", ids);
-      setProfiles(Object.fromEntries((profileRows || []).map((profile) => [profile.id, profile])));
-    }
-    setLoading(false);
+  const select = (row: PrivacyRequestRow) => {
+    setSelected(row);
+    setStatus(row.status);
+    setResponse(row.response_summary || "");
   };
-  useEffect(() => { void load(); }, []);
-  useEffect(() => {
-    if (!selected) return;
-    setStatus(selected.status);
-    setResponse(selected.response_summary || "");
-  }, [selected?.id]);
 
   const save = async () => {
     if (!selected || !user) return;
@@ -81,7 +93,8 @@ export default function AdminPrivacyRequests() {
     setSaving(false);
     if (error) return toast.error("Could not update privacy request");
     toast.success("Privacy request updated");
-    await load();
+    setSelected({ ...selected, status, response_summary: response.trim() || null });
+    await list.reload();
   };
 
   return (
@@ -93,10 +106,19 @@ export default function AdminPrivacyRequests() {
         </div>
         <div className="grid gap-4 lg:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.2fr)]">
           <Card className="max-h-[75vh] overflow-y-auto">
-            <CardHeader><CardTitle>Inbox ({rows.length})</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Inbox{list.total != null ? ` (${list.total.toLocaleString("en-IN")})` : ""}</CardTitle></CardHeader>
             <CardContent className="space-y-2">
-              {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : rows.length === 0 ? <p className="text-sm text-muted-foreground">No requests.</p> : rows.map((row) => (
-                <button key={row.id} onClick={() => setSelectedId(row.id)} className="w-full rounded-md border p-3 text-left hover:bg-muted">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                <Input placeholder="Search details, type or status…" className="pl-9" value={list.searchInput} onChange={(event) => list.setSearchInput(event.target.value)} />
+              </div>
+              {list.loading ? <p className="text-sm text-muted-foreground">Loading…</p> : list.error ? (
+                <div className="space-y-2 py-2">
+                  <p className="text-sm text-destructive">Could not load privacy requests: {list.error.message}</p>
+                  <Button variant="outline" size="sm" onClick={() => list.reload()}>Retry</Button>
+                </div>
+              ) : rows.length === 0 ? <p className="text-sm text-muted-foreground">No requests.</p> : rows.map((row) => (
+                <button key={row.id} onClick={() => select(row)} className="w-full rounded-md border p-3 text-left hover:bg-muted">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium">{typeLabels[row.request_type] || row.request_type}</span>
                     <Badge variant="outline">{row.status.replace(/_/g, " ")}</Badge>
@@ -106,6 +128,9 @@ export default function AdminPrivacyRequests() {
                   {!isClosed(row.status) && <p className={daysUntilTarget(row.created_at) < 0 ? "mt-1 text-xs font-medium text-destructive" : "mt-1 text-xs text-muted-foreground"}>{daysUntilTarget(row.created_at) < 0 ? "30-day target exceeded" : daysUntilTarget(row.created_at) + " days left in target"}</p>}
                 </button>
               ))}
+              {!list.error && (
+                <AdminPagination page={list.page} pageSize={list.pageSize} total={list.total} rowCount={rows.length} hasNext={list.hasNext} fetching={list.fetching} onPageChange={list.setPage} noun="requests" />
+              )}
             </CardContent>
           </Card>
           <Card>

@@ -7489,7 +7489,7 @@ export type Database = {
         Returns: undefined
       }
       admin_review_job_change_payment: {
-        Args: { p_action: string; p_payment_id: string }
+        Args: { p_action: string; p_payment_id: string; p_reason?: string }
         Returns: undefined
       }
       admin_revoke_lsp_portal_access: {

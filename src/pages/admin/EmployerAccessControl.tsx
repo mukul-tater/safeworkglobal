@@ -11,9 +11,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
 import { Building2, Search, ShieldCheck, Trash2, Users } from 'lucide-react';
+import AdminPagination from '@/components/admin/AdminPagination';
+import { escapeIlike, useAdminPagedList, type PagedFetchArgs } from '@/hooks/useAdminPagedList';
+import { supabase } from '@/integrations/supabase/client';
 import {
   addOrgRule, assignWorkers, deleteOrgRule, fetchFieldCatalog, fetchOrgFieldOverrides,
-  fetchOrgRules, listEmployerOrgs, listOrgWorkers, revokeWorker, searchAllWorkers,
+  fetchOrgRules, listEmployerOrgs, listOrgWorkers, revokeWorker,
   setFieldVisibility,
   type AccessRuleRow, type EmployerOrgSummary, type FieldCatalogRow, type OrgWorkerRow,
 } from '@/services/adminEmployerAccessService';
@@ -36,6 +39,47 @@ const GROUP_LABELS: Record<string, string> = {
   family: 'Family',
 };
 
+const SEARCH_ID_LIMIT = 100;
+
+/** One page of the worker directory for the assignment picker, searched server-side. */
+async function fetchDirectoryPage({ from, to, search }: PagedFetchArgs) {
+  let query = supabase
+    .from('worker_profiles')
+    .select('id, user_id, primary_work_type, primary_skill, current_location', { count: 'exact' })
+    .order('created_at', { ascending: false, nullsFirst: false })
+    .order('id')
+    .range(from, to);
+  if (search) {
+    const q = escapeIlike(search);
+    const { data: nameMatches, error: nameError } = await supabase
+      .from('profiles')
+      .select('id')
+      .ilike('full_name', `%${q}%`)
+      .limit(SEARCH_ID_LIMIT);
+    if (nameError) throw new Error(nameError.message);
+    const parts = [`primary_work_type.ilike.%${q}%`, `primary_skill.ilike.%${q}%`, `current_location.ilike.%${q}%`];
+    if (nameMatches?.length) parts.push(`user_id.in.(${nameMatches.map((r) => r.id).join(',')})`);
+    query = query.or(parts.join(','));
+  }
+  const { data, error, count } = await query;
+  if (error) throw new Error(error.message);
+  const rows = data ?? [];
+  const ids = rows.map((r) => r.user_id);
+  if (ids.length === 0) return { rows: [] as OrgWorkerRow[], total: count ?? 0 };
+  const { data: profs, error: profError } = await supabase.from('profiles').select('id, full_name, phone').in('id', ids);
+  if (profError) throw new Error(profError.message);
+  const byId = new Map((profs ?? []).map((p) => [p.id, p]));
+  const workers: OrgWorkerRow[] = rows.map((r) => ({
+    worker_user_id: r.user_id,
+    full_name: byId.get(r.user_id)?.full_name ?? null,
+    mobile: byId.get(r.user_id)?.phone ?? null,
+    trade: r.primary_work_type || r.primary_skill || null,
+    state: r.current_location || null,
+    source: 'assigned',
+  }));
+  return { rows: workers, total: count ?? null };
+}
+
 export default function EmployerAccessControl() {
   const [orgs, setOrgs] = useState<EmployerOrgSummary[]>([]);
   const [orgId, setOrgId] = useState<string>('');
@@ -46,8 +90,8 @@ export default function EmployerAccessControl() {
   const [catalog, setCatalog] = useState<FieldCatalogRow[]>([]);
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
 
-  const [directory, setDirectory] = useState<OrgWorkerRow[]>([]);
-  const [dirSearch, setDirSearch] = useState('');
+  const directoryList = useAdminPagedList<OrgWorkerRow>({ key: 'admin-access-directory', fetchPage: fetchDirectoryPage, pageSize: 20 });
+  const directory = directoryList.rows;
   const [selected, setSelected] = useState<string[]>([]);
 
   const [ruleType, setRuleType] = useState('trade');
@@ -83,12 +127,6 @@ export default function EmployerAccessControl() {
   };
 
   useEffect(() => { reloadOrg(orgId); }, [orgId]);
-
-  useEffect(() => {
-    (async () => {
-      try { setDirectory(await searchAllWorkers(dirSearch)); } catch (e) { console.error(e); }
-    })();
-  }, [dirSearch]);
 
   const currentOrg = orgs.find(o => o.org_id === orgId);
 
@@ -230,7 +268,7 @@ export default function EmployerAccessControl() {
               <h2 className="font-semibold mb-3">Assign individual workers</h2>
               <div className="relative mb-3">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input className="pl-9" placeholder="Search workers by name, trade or location…" value={dirSearch} onChange={e => setDirSearch(e.target.value)} />
+                <Input className="pl-9" placeholder="Search workers by name, trade or location…" value={directoryList.searchInput} onChange={e => directoryList.setSearchInput(e.target.value)} />
               </div>
               <div className="max-h-80 overflow-y-auto space-y-2">
                 {directory.map(w => (
@@ -245,8 +283,18 @@ export default function EmployerAccessControl() {
                     </div>
                   </label>
                 ))}
-                {directory.length === 0 && <p className="text-sm text-muted-foreground">No workers found.</p>}
+                {directoryList.loading ? (
+                  <p className="text-sm text-muted-foreground">Loading workers…</p>
+                ) : directoryList.error ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-destructive">Could not load workers: {directoryList.error.message}</p>
+                    <Button size="sm" variant="outline" onClick={() => directoryList.reload()}>Retry</Button>
+                  </div>
+                ) : directory.length === 0 && <p className="text-sm text-muted-foreground">No workers found.</p>}
               </div>
+              {!directoryList.error && (
+                <AdminPagination page={directoryList.page} pageSize={directoryList.pageSize} total={directoryList.total} rowCount={directory.length} hasNext={directoryList.hasNext} fetching={directoryList.fetching} onPageChange={directoryList.setPage} noun="workers" />
+              )}
               <Button className="mt-3" onClick={handleAssign} disabled={selected.length === 0}>
                 Assign {selected.length > 0 ? `${selected.length} worker(s)` : 'workers'}
               </Button>

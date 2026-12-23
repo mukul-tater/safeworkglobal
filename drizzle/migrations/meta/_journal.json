@@ -225,6 +225,27 @@
       "when": 1798017067663,
       "tag": "0031_block_partner_job_applications",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798047200642,
+      "tag": "0032_admin_portal_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798047200643,
+      "tag": "0033_admin_analytics_metrics",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798047607216,
+      "tag": "0034_admin_worker_list",
+      "breakpoints": true
     }
   ]
 }

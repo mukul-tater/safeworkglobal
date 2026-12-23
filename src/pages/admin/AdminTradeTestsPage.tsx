@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { adminNavGroups, adminProfileMenu } from '@/config/adminNav';
@@ -6,8 +5,11 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Loader2 } from 'lucide-react';
-import { listAdminAssessments, assessmentWorkerLabel } from '@/modules/trade-test/services/assessmentService';
+import { Input } from '@/components/ui/input';
+import { Loader2, Search } from 'lucide-react';
+import AdminPagination from '@/components/admin/AdminPagination';
+import { useAdminPagedList } from '@/hooks/useAdminPagedList';
+import { listAdminAssessmentsPage, assessmentWorkerLabel } from '@/modules/trade-test/services/assessmentService';
 import type { AssessmentRow } from '@/modules/trade-test/types';
 
 type Filter = 'inbox' | 'today' | 'active' | 'history';
@@ -19,26 +21,18 @@ export default function AdminTradeTestsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const filter: Filter = isFilter(searchParams.get('tab')) ? (searchParams.get('tab') as Filter) : 'inbox';
   const workerId = searchParams.get('worker') || undefined;
-  const [rows, setRows] = useState<AssessmentRow[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    void listAdminAssessments(workerId ? undefined : filter, workerId)
-      .then((data) => {
-        if (!cancelled) setRows(data);
-      })
-      .catch(() => {
-        if (!cancelled) setRows([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [filter, workerId]);
+  const list = useAdminPagedList<AssessmentRow>({
+    key: 'admin-trade-tests',
+    filters: [filter, workerId ?? null],
+    fetchPage: ({ from, to, search }) =>
+      listAdminAssessmentsPage({
+        filter: workerId ? undefined : filter,
+        workerId,
+        range: { from, to },
+        search,
+      }),
+  });
+  const rows = list.rows;
 
   const setTab = (next: Filter) => {
     const nextParams: Record<string, string> = { tab: next };
@@ -88,7 +82,25 @@ export default function AdminTradeTestsPage() {
           </TabsList>
         </Tabs>
 
-        {loading ? (
+        <div className="relative max-w-sm">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input
+            className="pl-9"
+            placeholder="Search worker, booking ref or assessor"
+            aria-label="Search assessments"
+            value={list.searchInput}
+            onChange={(e) => list.setSearchInput(e.target.value)}
+          />
+        </div>
+
+        {list.error ? (
+          <Card>
+            <CardContent className="p-8 text-center space-y-3">
+              <p className="text-sm text-destructive">Could not load assessments: {list.error.message}</p>
+              <Button size="sm" variant="outline" onClick={() => list.reload()}>Retry</Button>
+            </CardContent>
+          </Card>
+        ) : list.loading ? (
           <div className="flex items-center gap-2 text-muted-foreground py-12">
             <Loader2 className="h-4 w-4 animate-spin" /> Loading…
           </div>
@@ -134,6 +146,18 @@ export default function AdminTradeTestsPage() {
               </Card>
             ))}
           </div>
+        )}
+        {!list.error && (
+          <AdminPagination
+            page={list.page}
+            pageSize={list.pageSize}
+            total={list.total}
+            rowCount={rows.length}
+            hasNext={list.hasNext}
+            fetching={list.fetching}
+            onPageChange={list.setPage}
+            noun="assessments"
+          />
         )}
       </div>
     </DashboardLayout>
