@@ -218,6 +218,13 @@
       "when": 1798004153087,
       "tag": "0030_fix_admin_job_duplicate_custom_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798017067663,
+      "tag": "0031_block_partner_job_applications",
+      "breakpoints": true
     }
   ]
 }
