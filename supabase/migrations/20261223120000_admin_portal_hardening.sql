@@ -205,6 +205,13 @@ BEGIN
       USING ERRCODE = 'P0002';
   END IF;
 
+  -- Changing an existing admin's roles goes through admin_set_scopes, which keeps
+  -- at least one super admin; granting must never bypass that.
+  IF public.has_role(v_target, 'admin'::app_role) THEN
+    RAISE EXCEPTION 'That person is already an admin. Use Edit roles to change what they can do.'
+      USING ERRCODE = '23505';
+  END IF;
+
   INSERT INTO public.user_roles (user_id, role)
   VALUES (v_target, 'admin'::app_role)
   ON CONFLICT DO NOTHING;
@@ -634,7 +641,8 @@ BEGIN
   BEGIN
     SELECT count(*), min(wv.updated_at) INTO v_count, v_oldest
     FROM public.worker_verification wv
-    WHERE wv.stage IN ('kyc', 'interview', 'awaiting_interview');
+    WHERE wv.stage IN ('interview', 'awaiting_interview')
+       OR (wv.stage = 'kyc' AND wv.kyc_status IN ('submitted', 'approved'));
     v_queues := v_queues || jsonb_build_object('interview', jsonb_build_object('count', v_count, 'oldest_at', v_oldest));
   EXCEPTION WHEN others THEN v_errors := v_errors || 'interview'; v_queues := v_queues || jsonb_build_object('interview', NULL);
   END;
@@ -1117,6 +1125,7 @@ BEGIN
   IF NOT public.has_role(auth.uid(), 'admin'::app_role) THEN
     RAISE EXCEPTION 'Admin only';
   END IF;
+  PERFORM public.admin_require_scope('finance');
   SELECT * INTO v_pay FROM public.worker_job_change_payments WHERE id = p_payment_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Payment was not found';
@@ -1143,3 +1152,124 @@ $$;
 
 REVOKE ALL ON FUNCTION public.admin_review_job_change_payment(uuid, text, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_review_job_change_payment(uuid, text, text) TO authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Scope checks on the tables admins change, so every path (RPC or direct update)
+-- is covered. TG_ARGV[0] lists the allowed scopes (comma-separated, super always
+-- allowed); the remaining arguments are the columns that need them, or '*' for
+-- any insert, update or delete. Workers, partners, webhooks and service-role
+-- writes are not affected: the check only applies when the caller is an admin.
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.enforce_admin_scope()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_scopes text[] := string_to_array(TG_ARGV[0], ',');
+  v_scope text;
+  v_old jsonb;
+  v_new jsonb;
+  v_changed boolean := false;
+  i integer;
+BEGIN
+  IF v_actor IS NULL OR NOT public.has_role(v_actor, 'admin'::app_role) THEN
+    RETURN coalesce(NEW, OLD);
+  END IF;
+
+  IF TG_OP <> 'UPDATE' OR TG_ARGV[1] = '*' THEN
+    v_changed := true;
+  ELSE
+    v_old := to_jsonb(OLD);
+    v_new := to_jsonb(NEW);
+    FOR i IN 1 .. TG_NARGS - 1 LOOP
+      IF (v_old -> TG_ARGV[i]) IS DISTINCT FROM (v_new -> TG_ARGV[i]) THEN
+        v_changed := true;
+        EXIT;
+      END IF;
+    END LOOP;
+  END IF;
+
+  IF NOT v_changed THEN
+    RETURN coalesce(NEW, OLD);
+  END IF;
+
+  FOREACH v_scope IN ARRAY v_scopes LOOP
+    IF public.admin_user_has_scope(v_actor, v_scope) THEN
+      RETURN coalesce(NEW, OLD);
+    END IF;
+  END LOOP;
+
+  RAISE EXCEPTION 'Your admin role does not allow this change (needs %).', replace(TG_ARGV[0], ',', ' or ')
+    USING ERRCODE = '42501';
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.enforce_admin_scope() FROM PUBLIC, anon, authenticated;
+
+-- Finance: money in and out.
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.worker_assessment_payments;
+CREATE TRIGGER enforce_admin_scope BEFORE UPDATE ON public.worker_assessment_payments
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('finance', 'status', 'amount', 'paid_at');
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.worker_job_change_payments;
+CREATE TRIGGER enforce_admin_scope BEFORE UPDATE ON public.worker_job_change_payments
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('finance', 'status', 'amount', 'paid_at');
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.withdrawal_requests;
+CREATE TRIGGER enforce_admin_scope BEFORE UPDATE ON public.withdrawal_requests
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('finance', 'status', 'amount', 'paid_at', 'payment_reference');
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.partner_payout_requests;
+CREATE TRIGGER enforce_admin_scope BEFORE UPDATE ON public.partner_payout_requests
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('finance', 'status', 'amount');
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.reward_transactions;
+CREATE TRIGGER enforce_admin_scope BEFORE UPDATE ON public.reward_transactions
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('finance', 'status', 'amount');
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.lsp_payout_ledger;
+CREATE TRIGGER enforce_admin_scope BEFORE INSERT OR UPDATE OR DELETE ON public.lsp_payout_ledger
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('finance', '*');
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.lsp_payout_rules;
+CREATE TRIGGER enforce_admin_scope BEFORE INSERT OR UPDATE OR DELETE ON public.lsp_payout_rules
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('finance', '*');
+
+-- Worker journey: operations runs it; confirming a payment (finance) also advances it.
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.worker_verification;
+CREATE TRIGGER enforce_admin_scope BEFORE UPDATE ON public.worker_verification
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope(
+    'operations,finance',
+    'stage', 'kyc_status', 'interview_status', 'interview_score', 'payment_status', 'trade_test_status',
+    'medical_status', 'bond_status', 'pdot_status', 'deploy_offer_status', 'deploy_visa_status',
+    'deploy_ticket_status', 'deploy_contract_status', 'deploy_emigration_status',
+    'deploy_insurance_status', 'job_switch_blocked', 'journey_job_id', 'job_change_fee_due'
+  );
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.worker_bond_security;
+CREATE TRIGGER enforce_admin_scope BEFORE UPDATE ON public.worker_bond_security
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('operations', 'status', 'bond_doc_status', 'courier_status');
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.worker_profiles;
+CREATE TRIGGER enforce_admin_scope BEFORE UPDATE ON public.worker_profiles
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('operations', 'review_status');
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.partner_profiles;
+CREATE TRIGGER enforce_admin_scope BEFORE UPDATE ON public.partner_profiles
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('operations', 'status', 'tier', 'commission_rate');
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.assessments;
+CREATE TRIGGER enforce_admin_scope BEFORE UPDATE ON public.assessments
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('operations', 'status', 'outcome');
+
+-- Jobs: content publishes listings; a listing's price is content or finance.
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.jobs;
+CREATE TRIGGER enforce_admin_scope BEFORE UPDATE ON public.jobs
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('content', 'status', 'hidden_from_public');
+DROP TRIGGER IF EXISTS enforce_admin_scope_price ON public.jobs;
+CREATE TRIGGER enforce_admin_scope_price BEFORE UPDATE ON public.jobs
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('content,finance', 'service_charge');
+
+-- Support: disputes, moderation, contact inbox.
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.disputes;
+CREATE TRIGGER enforce_admin_scope BEFORE UPDATE ON public.disputes
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('support', 'status', 'priority', 'resolution');
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.content_flags;
+CREATE TRIGGER enforce_admin_scope BEFORE UPDATE ON public.content_flags
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('support', 'status', 'action_taken');
+DROP TRIGGER IF EXISTS enforce_admin_scope ON public.contact_submissions;
+CREATE TRIGGER enforce_admin_scope BEFORE UPDATE ON public.contact_submissions
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_admin_scope('support', 'status');

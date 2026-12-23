@@ -21,10 +21,7 @@ import { adminSetUserEnabled, adminSetUserRole } from "@/services/AdminService";
 import AdminDeleteUserButton from "@/components/admin/AdminDeleteUserButton";
 import AdminUserMediaSection from "@/components/admin/AdminUserMediaSection";
 import AdminPagination from "@/components/admin/AdminPagination";
-import { escapeIlike, useAdminPagedList, type PagedFetchArgs } from "@/hooks/useAdminPagedList";
-import type { Database } from "@/integrations/supabase/types";
-
-const BANNED_ACTIONS = new Set(["banned", "blocked", "suspended"]);
+import { useAdminPagedList, type PagedFetchArgs } from "@/hooks/useAdminPagedList";
 
 interface User {
   id: string;
@@ -154,167 +151,76 @@ type ViewProfile = Partial<Record<
   follows_safety_standards?: boolean | null;
 };
 
-type AppRole = Database["public"]["Enums"]["app_role"];
 type KindFilter = (typeof KIND_OPTIONS)[number]["value"];
 type StatusFilter = "all" | "active" | "banned";
 
-/** Account kinds that come from a partner organisation type rather than a role. */
-const PARTNER_KIND_CODES: Partial<Record<KindFilter, string>> = { emitra: "SEN", trade_test: "SSVN", ra: "SRN" };
-const SEARCH_ID_LIMIT = 200;
+type UserPageRow = {
+  user_id: string;
+  role: string | null;
+  partner_code: string | null;
+  kind: string;
+  is_disabled: boolean;
+  total: number;
+};
 
-/** User ids with an active disable (ban / block / suspension). Paged past the response cap. */
-async function loadDisabledUserIds(): Promise<string[]> {
-  const ids = new Set<string>();
-  let offset = 0;
-  for (;;) {
-    const { data, error } = await supabase
-      .from("user_moderation")
-      .select("id, user_id")
-      .eq("is_active", true)
-      .in("action", Array.from(BANNED_ACTIONS))
-      .order("id")
-      .range(offset, offset + 999);
-    if (error) throw new Error(error.message);
-    if (!data?.length) break;
-    data.forEach((row) => ids.add(row.user_id));
-    offset += data.length;
-    if (data.length < 1000) break;
-  }
-  return Array.from(ids);
-}
-
-function profileSearchFilter(search: string) {
-  const q = escapeIlike(search);
-  return `full_name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%`;
-}
-
-async function searchProfileIds(search: string): Promise<string[]> {
-  const { data, error } = await supabase.from("profiles").select("id").or(profileSearchFilter(search)).limit(SEARCH_ID_LIMIT);
-  if (error) throw new Error(error.message);
-  return (data || []).map((row) => row.id);
-}
+// Narrow RPC typing until the generated database types include
+// supabase/migrations/20261223122000_admin_worker_list.sql.
+type UserPageRpc = (
+  name: "admin_list_users_page",
+  args: { p_search: string | null; p_kind: KindFilter; p_status: StatusFilter; p_limit: number; p_offset: number },
+) => PromiseLike<{ data: UserPageRow[] | null; error: { message: string } | null }>;
+type UserCountsRpc = (
+  name: "admin_user_kind_counts",
+) => PromiseLike<{
+  data: { total: number; disabled: number; by_kind: Record<string, number> } | null;
+  error: { message: string } | null;
+}>;
 
 /**
- * The page's user ids, from the table that defines the selected account kind:
- * profiles (all), partners by type code (e-Mitra / trade test / RA), or user_roles.
- * Status is applied with the (small) set of disabled user ids.
+ * One page of users from admin_list_users_page. The server works out each
+ * account's kind with the same rule as accountKind (partner type first, then
+ * role), so the type filter, the count and the row label always agree.
  */
-async function fetchUserIdsPage(
-  { from, to, search }: PagedFetchArgs,
-  kind: KindFilter,
-  status: StatusFilter,
-): Promise<{ ids: string[]; total: number | null }> {
-  const disabledIds = status === "all" ? [] : await loadDisabledUserIds();
-  if (status === "banned" && disabledIds.length === 0) return { ids: [], total: 0 };
-  const notDisabled = `(${disabledIds.join(",")})`;
-
-  if (kind === "all") {
-    let query = supabase
-      .from("profiles")
-      .select("id", { count: "exact" })
-      .order("created_at", { ascending: false })
-      .order("id")
-      .range(from, to);
-    if (search) query = query.or(profileSearchFilter(search));
-    if (status === "banned") query = query.in("id", disabledIds);
-    if (status === "active" && disabledIds.length) query = query.not("id", "in", notDisabled);
-    const { data, error, count } = await query;
-    if (error) throw new Error(error.message);
-    return { ids: (data || []).map((row) => row.id), total: count ?? null };
-  }
-
-  const searchIds = search ? await searchProfileIds(search) : null;
-  if (searchIds && searchIds.length === 0) return { ids: [], total: 0 };
-
-  const partnerCode = PARTNER_KIND_CODES[kind];
-  if (partnerCode) {
-    let query = supabase
-      .from("partners")
-      .select("id, user_id, partner_types!inner(code)", { count: "exact" })
-      .eq("partner_types.code", partnerCode)
-      .order("created_at", { ascending: false })
-      .order("id")
-      .range(from, to);
-    if (searchIds) query = query.in("user_id", searchIds);
-    if (status === "banned") query = query.in("user_id", disabledIds);
-    if (status === "active" && disabledIds.length) query = query.not("user_id", "in", notDisabled);
-    const { data, error, count } = await query;
-    if (error) throw new Error(error.message);
-    return { ids: (data || []).map((row) => row.user_id), total: count ?? null };
-  }
-
-  let query = supabase
-    .from("user_roles")
-    .select("id, user_id", { count: "exact" })
-    .eq("role", kind as AppRole)
-    .order("created_at", { ascending: false, nullsFirst: false })
-    .order("id")
-    .range(from, to);
-  if (searchIds) query = query.in("user_id", searchIds);
-  if (status === "banned") query = query.in("user_id", disabledIds);
-  if (status === "active" && disabledIds.length) query = query.not("user_id", "in", notDisabled);
-  const { data, error, count } = await query;
+async function fetchUsersPage({ from, to, search }: PagedFetchArgs, kind: KindFilter, status: StatusFilter) {
+  const listRpc = supabase.rpc as unknown as UserPageRpc;
+  const { data: page, error } = await listRpc.call(supabase, "admin_list_users_page", {
+    p_search: search || null,
+    p_kind: kind,
+    p_status: status,
+    p_limit: to - from + 1,
+    p_offset: from,
+  });
   if (error) throw new Error(error.message);
-  return { ids: (data || []).map((row) => row.user_id), total: count ?? null };
-}
+  const total = page?.length ? Number(page[0].total) : from === 0 ? 0 : null;
+  if (!page?.length) return { rows: [] as User[], total };
 
-async function fetchUsersPage(args: PagedFetchArgs, kind: KindFilter, status: StatusFilter) {
-  const { ids: rawIds, total } = await fetchUserIdsPage(args, kind, status);
-  const ids = Array.from(new Set(rawIds));
-  if (ids.length === 0) return { rows: [] as User[], total };
+  const ids = page.map((r) => r.user_id);
+  const { data: profiles, error: profilesError } = await supabase
+    .from("profiles")
+    .select("id, email, full_name, phone, created_at")
+    .in("id", ids);
+  if (profilesError) throw new Error(profilesError.message);
+  const profileById = new Map((profiles || []).map((p) => [p.id, p]));
 
-  // Roles, moderation and partner type for this page's ids only, one query each.
-  const [profilesRes, rolesRes, moderationsRes, partnersRes] = await Promise.all([
-    supabase.from("profiles").select("id, email, full_name, phone, created_at").in("id", ids),
-    supabase.from("user_roles").select("user_id, role").in("user_id", ids),
-    supabase.from("user_moderation").select("user_id, action, is_active").eq("is_active", true).in("user_id", ids),
-    supabase.from("partners").select("user_id, partner_types(code)").in("user_id", ids),
-  ]);
-  const failed = profilesRes.error || rolesRes.error || moderationsRes.error;
-  if (failed) throw new Error(failed.message);
-  if (partnersRes.error) console.error("Error loading partner types:", partnersRes.error);
-
-  const partnerTypeByUser = new Map<string, string>();
-  for (const link of partnersRes.data ?? []) {
-    const typeRow = link.partner_types as { code: string } | { code: string }[] | null;
-    const code = Array.isArray(typeRow) ? typeRow[0]?.code : typeRow?.code;
-    if (link.user_id && code) partnerTypeByUser.set(link.user_id, code);
-  }
-  const profileById = new Map((profilesRes.data || []).map((p) => [p.id, p]));
-  const roleByUser = new Map<string, string>();
-  for (const r of rolesRes.data || []) if (!roleByUser.has(r.user_id)) roleByUser.set(r.user_id, r.role);
-  const disabled = new Set((moderationsRes.data || []).filter((m) => BANNED_ACTIONS.has(m.action)).map((m) => m.user_id));
-
-  const rows: User[] = ids.flatMap((id) => {
-    const profile = profileById.get(id);
+  const rows: User[] = page.flatMap((r) => {
+    const profile = profileById.get(r.user_id);
     if (!profile) return [];
-    const role = roleByUser.get(id) || "worker";
-    const kindInfo = accountKind(role, partnerTypeByUser.get(id) ?? null);
+    const role = r.role || "worker";
+    const kindInfo = accountKind(role, r.partner_code);
     return [{
-      id,
+      id: r.user_id,
       email: displayableEmail(profile.email) || "",
       full_name: profile.full_name,
       phone: profile.phone,
       role,
       kind: kindInfo.kind,
       kindLabel: kindInfo.kindLabel,
-      is_banned: disabled.has(id),
+      is_banned: r.is_disabled,
       joined: new Date(profile.created_at).toISOString().split("T")[0],
     }];
   });
   return { rows, total };
 }
-
-async function headCount(build: () => PromiseLike<{ count: number | null; error: { message: string } | null }>) {
-  const { count, error } = await build();
-  if (error) throw new Error(error.message);
-  return count ?? 0;
-}
-
-const partnerKindCount = (code: string) =>
-  headCount(() =>
-    supabase.from("partners").select("id, partner_types!inner(code)", { count: "exact", head: true }).eq("partner_types.code", code),
-  );
 
 export default function UserManagement() {
   const { user: currentUser } = useAuth();
@@ -342,15 +248,18 @@ export default function UserManagement() {
   const statsQuery = useQuery({
     queryKey: ["admin-users-stats"],
     queryFn: async () => {
-      const [total, workers, emitra, tradeTest, ra, disabledIds] = await Promise.all([
-        headCount(() => supabase.from("profiles").select("id", { count: "exact", head: true })),
-        headCount(() => supabase.from("user_roles").select("id", { count: "exact", head: true }).eq("role", "worker")),
-        partnerKindCount("SEN"),
-        partnerKindCount("SSVN"),
-        partnerKindCount("SRN"),
-        loadDisabledUserIds(),
-      ]);
-      return { total, workers, emitra, tradeTest, ra, disabled: disabledIds.length };
+      const countsRpc = supabase.rpc as unknown as UserCountsRpc;
+      const { data, error } = await countsRpc.call(supabase, "admin_user_kind_counts");
+      if (error) throw new Error(error.message);
+      const byKind = data?.by_kind ?? {};
+      return {
+        total: data?.total ?? 0,
+        workers: byKind.worker ?? 0,
+        emitra: byKind.emitra ?? 0,
+        tradeTest: byKind.trade_test ?? 0,
+        ra: byKind.ra ?? 0,
+        disabled: data?.disabled ?? 0,
+      };
     },
   });
   const stats = statsQuery.data;

@@ -85,12 +85,15 @@ function applyFilters(query: any, filters: QueueFilters, userIds: string[] | nul
   const def = JOURNEY_QUEUE_FILTERS[filters.tab] as {
     kycStatus?: string;
     stages?: readonly string[];
+    orFilter?: string;
   };
   if (def.kycStatus) q = q.eq('kyc_status', def.kycStatus);
   // The dashboard counts every submitted bank transfer / bond pack regardless of stage,
   // so the "Waiting for review only" deep link must not drop items on another stage.
   const stageFree = filters.submittedOnly && (filters.tab === 'payment' || filters.tab === 'bond');
-  if (def.stages && !stageFree) {
+  if (def.orFilter) {
+    q = q.or(def.orFilter);
+  } else if (def.stages && !stageFree) {
     q = def.stages.length === 1 ? q.eq('stage', def.stages[0]) : q.in('stage', [...def.stages]);
   }
   if (filters.submittedOnly && filters.tab === 'medical') q = q.eq('medical_status', 'scheduled');

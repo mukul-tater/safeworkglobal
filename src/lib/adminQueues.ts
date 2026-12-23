@@ -94,9 +94,13 @@ export function formatTarget(hours: number): string {
  */
 export const JOURNEY_QUEUE_FILTERS = {
   kyc: { kycStatus: 'submitted' },
-  // Every worker in these stages, including rejected interviews (they stay in
-  // awaiting_interview and need rescheduling or a new score).
-  interview: { stages: ['kyc', 'interview', 'awaiting_interview'] },
+  // Every worker in the interview stages, including rejected interviews (they stay
+  // in awaiting_interview and need rescheduling or a new score), plus KYC-stage
+  // workers who have already submitted KYC, so early scheduling still works.
+  interview: {
+    stages: ['interview', 'awaiting_interview'],
+    orFilter: 'stage.in.(interview,awaiting_interview),and(stage.eq.kyc,kyc_status.in.(submitted,approved))',
+  },
   offer: { stages: ['awaiting_offer'] },
   payment: { stages: ['awaiting_payment'] },
   trade_test: { stages: ['trade_test'] },
