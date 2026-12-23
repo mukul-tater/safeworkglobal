@@ -23,3 +23,4 @@
 
 - Admin Workers and Users share the same worker-ID-keyed full-profile view, so contact, source, records and media do not diverge between entry points.
 - Consolidated admin job editing reuses the existing job and quiz editors; resolve papers like the worker journey and confirm shared-paper impact before writes, so management does not create independent test banks accidentally.
+- Job-application eligibility is decided in one place, the `worker_can_apply_to_jobs` database function, which requires the applicant to hold the worker role and no partner/employer/admin/agent/interviewer role; application RPCs and RLS policies must keep calling it rather than adding parallel role checks, so no apply path can drift.
