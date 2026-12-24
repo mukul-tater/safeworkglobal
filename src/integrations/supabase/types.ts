@@ -48,6 +48,58 @@ export type Database = {
         }
         Relationships: []
       }
+      admin_queue_assignments: {
+        Row: {
+          admin_id: string
+          assigned_at: string
+          assigned_by: string | null
+          worker_verification_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          assigned_at?: string
+          assigned_by?: string | null
+          worker_verification_id: string
+        }
+        Update: {
+          admin_id?: string
+          assigned_at?: string
+          assigned_by?: string | null
+          worker_verification_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_queue_assignments_worker_verification_id_fkey"
+            columns: ["worker_verification_id"]
+            isOneToOne: true
+            referencedRelation: "worker_verification"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      admin_scopes: {
+        Row: {
+          scopes: string[]
+          updated_at: string
+          updated_by: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          scopes: string[]
+          updated_at?: string
+          updated_by?: string | null
+          user_id: string
+        }
+        Update: {
+          scopes?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       application_status_history: {
         Row: {
           application_id: string
@@ -7224,10 +7276,19 @@ export type Database = {
       }
     }
     Functions: {
+      admin_account_kind: {
+        Args: { p_partner_code: string; p_role: string }
+        Returns: string
+      }
+      admin_assign_queue_items: {
+        Args: { p_admin_id: string; p_ids: string[] }
+        Returns: number
+      }
       admin_assign_workers: {
         Args: { p_note?: string; p_org: string; p_worker_ids: string[] }
         Returns: number
       }
+      admin_count_supers: { Args: { p_excluding?: string }; Returns: number }
       admin_create_employer: {
         Args: {
           p_company_name?: string
@@ -7267,8 +7328,14 @@ export type Database = {
           share_token: string
         }[]
       }
+      admin_dashboard_summary: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
       admin_delete_job: { Args: { p_job_id: string }; Returns: undefined }
       admin_delete_user: { Args: { p_user_id: string }; Returns: undefined }
+      admin_effective_scopes: { Args: { p_user_id: string }; Returns: string[] }
+      admin_emitra_metrics: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_employer_org_workers: {
         Args: { p_org: string }
         Returns: {
@@ -7280,10 +7347,15 @@ export type Database = {
           worker_user_id: string
         }[]
       }
+      admin_grant_admin: {
+        Args: { p_email: string; p_scopes: string[] }
+        Returns: string
+      }
       admin_grant_lsp_portal_access: {
         Args: { p_email: string; p_lsp_id: string }
         Returns: Json
       }
+      admin_has_scope: { Args: { p_scope: string }; Returns: boolean }
       admin_job_switch_overview: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -7299,6 +7371,27 @@ export type Database = {
           sent_at: string
           status: string
           worker_name: string
+        }[]
+      }
+      admin_list_audit_log: {
+        Args: {
+          p_admin_id?: string
+          p_limit?: number
+          p_offset?: number
+          p_target_id?: string
+          p_target_type?: string
+        }
+        Returns: {
+          action: string
+          admin_id: string
+          admin_name: string
+          created_at: string
+          id: string
+          metadata: Json
+          reason: string
+          target_id: string
+          target_type: string
+          total_count: number
         }[]
       }
       admin_list_employer_orgs: {
@@ -7333,6 +7426,34 @@ export type Database = {
           recipient_type: string
         }[]
       }
+      admin_list_team: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          email: string
+          full_name: string
+          granted_at: string
+          last_sign_in_at: string
+          scopes: string[]
+          user_id: string
+        }[]
+      }
+      admin_list_users_page: {
+        Args: {
+          p_kind?: string
+          p_limit?: number
+          p_offset?: number
+          p_search?: string
+          p_status?: string
+        }
+        Returns: {
+          is_disabled: boolean
+          kind: string
+          partner_code: string
+          role: string
+          total: number
+          user_id: string
+        }[]
+      }
       admin_list_worker_shares: {
         Args: { p_worker_id: string }
         Returns: {
@@ -7344,6 +7465,18 @@ export type Database = {
           revoked_at: string
           share_id: string
           share_token: string
+        }[]
+      }
+      admin_list_workers_page: {
+        Args: {
+          p_limit?: number
+          p_offset?: number
+          p_search?: string
+          p_status?: string
+        }
+        Returns: {
+          total: number
+          user_id: string
         }[]
       }
       admin_lsp_weekly_registrations: {
@@ -7380,6 +7513,12 @@ export type Database = {
         Args: { p_payment_reference?: string; p_withdrawal_id: string }
         Returns: undefined
       }
+      admin_my_scopes: { Args: Record<PropertyKey, never>; Returns: string[] }
+      admin_normalize_scopes: {
+        Args: { p_scopes: string[] }
+        Returns: string[]
+      }
+      admin_platform_metrics: { Args: { p_months: number }; Returns: Json }
       admin_process_payout: {
         Args: {
           p_notes?: string
@@ -7390,6 +7529,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      admin_require_scope: { Args: { p_scope: string }; Returns: undefined }
       admin_retry_aksh_payment_webhooks: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -7492,6 +7632,10 @@ export type Database = {
         Args: { p_action: string; p_payment_id: string; p_reason?: string }
         Returns: undefined
       }
+      admin_revoke_admin: {
+        Args: { p_reason?: string; p_user_id: string }
+        Returns: undefined
+      }
       admin_revoke_lsp_portal_access: {
         Args: { p_lsp_id: string; p_user_id: string }
         Returns: undefined
@@ -7562,6 +7706,15 @@ export type Database = {
         }
         Returns: string
       }
+      admin_search: {
+        Args: { p_limit?: number; p_query: string }
+        Returns: {
+          id: string
+          kind: string
+          subtitle: string
+          title: string
+        }[]
+      }
       admin_set_deploy_extra: {
         Args: { p_extra: Json; p_user_id: string }
         Returns: undefined
@@ -7617,6 +7770,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      admin_set_scopes: {
+        Args: { p_scopes: string[]; p_user_id: string }
+        Returns: undefined
+      }
       admin_set_trade_test_assignment_mode: {
         Args: { p_mode: string }
         Returns: string
@@ -7650,10 +7807,30 @@ export type Database = {
         Args: { p_job_id: string; p_patch: Json; p_skills?: string[] }
         Returns: undefined
       }
+      admin_user_has_scope: {
+        Args: { p_scope: string; p_user_id: string }
+        Returns: boolean
+      }
+      admin_user_kind_counts: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      admin_user_kind_rows: {
+        Args: { p_search?: string }
+        Returns: {
+          created_at: string
+          is_disabled: boolean
+          kind: string
+          partner_code: string
+          role: string
+          user_id: string
+        }[]
+      }
       admin_verify_worker_kyc: {
         Args: { p_approved: boolean; p_reason?: string; p_user_id: string }
         Returns: undefined
       }
+      admin_worker_counts: { Args: Record<PropertyKey, never>; Returns: Json }
       apply_to_job_for_journey: {
         Args: { p_job_id: string; p_user_id?: string }
         Returns: string
