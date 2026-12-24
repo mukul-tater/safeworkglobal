@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
+import AdminPagination from "@/components/admin/AdminPagination";
+import { escapeIlike, useAdminPagedList } from "@/hooks/useAdminPagedList";
 import { useAuth } from "@/contexts/AuthContext";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { adminNavGroups, adminProfileMenu } from "@/config/adminNav";
@@ -19,24 +24,32 @@ import PartnerApprovalFlow from "@/components/admin/PartnerApprovalFlow";
 import { adminSetPartnerPassword, adminSetUserEnabled } from "@/services/AdminService";
 import AdminDeleteUserButton from "@/components/admin/AdminDeleteUserButton";
 import { PASSWORD_HINT, passwordSignupIssue, sanitizePasswordInput } from "@/lib/validations/password";
-import { isAdminEmitraVisible } from '@/lib/adminEmitraVisibility';
 
-type Partner = any;
+type Partner = Database["public"]["Tables"]["partner_profiles"]["Row"];
+type PartnerStatus = Database["public"]["Enums"]["partner_status"];
+type PartnerPatch = Database["public"]["Tables"]["partner_profiles"]["Update"];
 
-const STATUS_TABS = [
+/**
+ * Server-side form of isAdminEmitraVisible (src/lib/adminEmitraVisibility.ts):
+ * submitted centres, or provider-verified centres launched without registration.
+ */
+const VISIBLE_FILTER = "submitted_at.not.is.null,and(lsp_verified_at.not.is.null,source_lsp_id.not.is.null)";
+const DOC_FIELDS = [
+  "aadhaar_front_url", "aadhaar_back_url", "pan_card_url", "shop_photo_url",
+  "emitra_certificate_url", "address_proof_url", "owner_photo_url",
+] as const;
+
+const STATUS_TABS: readonly { key: "active" | "disabled" | "other"; label: string; statuses: PartnerStatus[] }[] = [
   { key: "active", label: "Active", statuses: ["approved", "active"] },
   { key: "disabled", label: "Disabled", statuses: ["suspended"] },
   { key: "other", label: "Not active", statuses: ["applied", "under_review", "rejected"] },
-] as const;
+];
 
 const BUCKET = "partner-documents";
 
 export default function PartnerApprovals() {
   const { user } = useAuth();
-  const [rows, setRows] = useState<Partner[]>([]);
-  const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<(typeof STATUS_TABS)[number]["key"]>("active");
-  const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Partner | null>(null);
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [actionDialog, setActionDialog] = useState<null | { action: "disable" | "enable"; partner: Partner }>(null);
@@ -47,42 +60,97 @@ export default function PartnerApprovals() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
 
+  const tabStatuses = STATUS_TABS.find(t => t.key === tab)?.statuses ?? [];
+  const list = useAdminPagedList<Partner>({
+    key: "emitra-centres",
+    filters: [tab],
+    fetchPage: async ({ from, to, search }) => {
+      let query = supabase
+        .from("partner_profiles")
+        .select("*", { count: "exact" })
+        .or(VISIBLE_FILTER)
+        .in("status", tabStatuses)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to);
+      if (search) {
+        const term = escapeIlike(search);
+        query = query.or(
+          ["center_name", "owner_name", "email", "mobile", "district", "state", "partner_code"]
+            .map(c => `${c}.ilike.%${term}%`).join(","),
+        );
+      }
+      const { data, error, count } = await query;
+      if (error) throw new Error(error.message);
+      return { rows: data ?? [], total: count };
+    },
+  });
+
+  const tabCounts = useQuery({
+    queryKey: ["admin-emitra-centre-counts"],
+    queryFn: async () => {
+      const entries = await Promise.all(STATUS_TABS.map(async t => {
+        const { count, error } = await supabase
+          .from("partner_profiles")
+          .select("id", { count: "exact", head: true })
+          .or(VISIBLE_FILTER)
+          .in("status", t.statuses);
+        if (error) throw new Error(error.message);
+        return [t.key, count ?? 0] as const;
+      }));
+      return Object.fromEntries(entries) as Record<string, number>;
+    },
+  });
+
+  // Global admin search links here as /admin/partners?q=<name>: open the list filtered.
+  const [searchParams] = useSearchParams();
+  const initialQuery = searchParams.get("q");
+  const { setSearchInput } = list;
+  useEffect(() => {
+    if (initialQuery) setSearchInput(initialQuery);
+  }, [initialQuery, setSearchInput]);
+
   const fetchRows = async () => {
-    setLoading(true);
-    const { data, error } = await supabase
-      .from("partner_profiles")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (error) toast.error(error.message);
-    else setRows((data || []).filter(isAdminEmitraVisible));
-    setLoading(false);
+    await Promise.all([list.reload(), tabCounts.refetch()]);
   };
 
-  useEffect(() => { fetchRows(); }, []);
+  // Global admin search links here as /admin/partners?partner=<id>: open that centre on its own tab.
+  const partnerParam = searchParams.get("partner");
+  useEffect(() => {
+    if (!partnerParam) return;
+    let cancelled = false;
+    void (async () => {
+      const { data, error } = await supabase
+        .from("partner_profiles")
+        .select("*")
+        .eq("id", partnerParam)
+        .maybeSingle();
+      if (cancelled) return;
+      if (error || !data) {
+        toast.error("That partner could not be opened.");
+        return;
+      }
+      const owningTab = STATUS_TABS.find(t => t.statuses.includes(data.status));
+      if (owningTab) setTab(owningTab.key);
+      void openDetail(data);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [partnerParam]);
 
   const openDetail = async (p: Partner) => {
     setSelected(p);
     setSignedUrls({});
-    const fields = [
-      "aadhaar_front_url", "aadhaar_back_url", "pan_card_url", "shop_photo_url",
-      "emitra_certificate_url", "address_proof_url", "owner_photo_url",
-    ];
     const next: Record<string, string> = {};
-    for (const f of fields) {
-      const path: string | null = p[f];
-      if (!path) continue;
+    await Promise.all(DOC_FIELDS.map(async f => {
+      const path = p[f];
+      if (!path) return;
       const { data } = await supabase.storage.from(BUCKET).createSignedUrl(path, 3600);
       if (data?.signedUrl) next[f] = data.signedUrl;
-    }
+    }));
     setSignedUrls(next);
   };
-
-  const filtered = rows.filter(r => {
-    const tabMatch = (STATUS_TABS.find(t => t.key === tab)?.statuses as readonly string[]).includes(r.status);
-    const q = search.trim().toLowerCase();
-    const searchMatch = !q || [r.center_name, r.owner_name, r.email, r.mobile, r.district, r.state].some(v => (v || "").toLowerCase().includes(q));
-    return tabMatch && searchMatch;
-  });
 
   const submitAction = async () => {
     if (!actionDialog || !user) return;
@@ -102,7 +170,7 @@ export default function PartnerApprovals() {
         if (accessError) throw new Error(accessError);
       }
 
-      const patch: Record<string, any> = { reviewed_by: user.id, reviewed_at: new Date().toISOString() };
+      const patch: PartnerPatch = { reviewed_by: user.id, reviewed_at: new Date().toISOString() };
       if (action === "disable") {
         patch.status = "suspended";
         patch.rejection_reason = reason;
@@ -113,17 +181,11 @@ export default function PartnerApprovals() {
         patch.approved_at = new Date().toISOString();
       }
 
-      const { error } = await supabase.from("partner_profiles").update(patch as never).eq("id", partner.id);
+      const { error } = await supabase.from("partner_profiles").update(patch).eq("id", partner.id);
       if (error) throw error;
 
-      await supabase.from("admin_actions").insert({
-        admin_id: user.id,
-        target_type: "partner_profile",
-        target_id: partner.id,
-        action,
-        reason: reason || null,
-        metadata: { partner_user_id: partner.user_id, center_name: partner.center_name },
-      });
+      // The partner_profiles audit trigger records this status change and its
+      // rejection_reason in admin_actions, so no client-side log row is written.
 
       // Notify partner
       await supabase.from("notifications").insert({
@@ -199,16 +261,16 @@ export default function PartnerApprovals() {
 
       <div className="relative mb-4 max-w-md">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input placeholder="Search by center, owner, email, mobile, district…" className="pl-9" value={search} onChange={e => setSearch(e.target.value)} />
+        <Input placeholder="Search by center, owner, email, mobile, district…" aria-label="Search centres" className="pl-9" value={list.searchInput} onChange={e => list.setSearchInput(e.target.value)} />
       </div>
 
-      <Tabs value={tab} onValueChange={v => setTab(v as any)}>
+      <Tabs value={tab} onValueChange={v => setTab(v as (typeof STATUS_TABS)[number]["key"])}>
         <TabsList className="mb-4 flex flex-wrap h-auto">
           {STATUS_TABS.map(t => (
             <TabsTrigger key={t.key} value={t.key}>
               {t.label}{" "}
               <Badge variant="secondary" className="ml-2 text-[10px]">
-                {rows.filter(r => (t.statuses as readonly string[]).includes(r.status)).length}
+                {tabCounts.data ? tabCounts.data[t.key].toLocaleString("en-IN") : "…"}
               </Badge>
             </TabsTrigger>
           ))}
@@ -216,14 +278,19 @@ export default function PartnerApprovals() {
 
         {STATUS_TABS.map(t => (
           <TabsContent key={t.key} value={t.key} className="space-y-3">
-            {loading ? (
+            {list.error ? (
+              <Card className="p-12 text-center space-y-3">
+                <p className="text-sm text-destructive">Could not load centres: {list.error.message}</p>
+                <Button size="sm" variant="outline" onClick={() => list.reload()}>Retry</Button>
+              </Card>
+            ) : list.loading ? (
               <div className="text-center py-12 text-muted-foreground"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>
-            ) : filtered.length === 0 ? (
+            ) : list.rows.length === 0 ? (
               <Card className="p-12 text-center text-muted-foreground">
                 <Store className="h-10 w-10 mx-auto mb-2 opacity-40" />
                 <p>No partners in this view.</p>
               </Card>
-            ) : filtered.map(p => (
+            ) : list.rows.map(p => (
               <Card key={p.id} className="p-4 md:p-5">
                 <div className="flex flex-col sm:flex-row justify-between gap-3">
                   <div className="flex-1 min-w-0">
@@ -242,6 +309,10 @@ export default function PartnerApprovals() {
                 </div>
               </Card>
             ))}
+            {!list.error && (
+              <AdminPagination page={list.page} pageSize={list.pageSize} total={list.total} rowCount={list.rows.length}
+                hasNext={list.hasNext} fetching={list.fetching} onPageChange={list.setPage} noun="centres" />
+            )}
           </TabsContent>
         ))}
       </Tabs>
@@ -455,7 +526,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     </div>
   );
 }
-function KV({ k, v }: { k: string; v: any }) {
+function KV({ k, v }: { k: string; v: React.ReactNode }) {
   return (
     <div>
       <span className="text-muted-foreground">{k}:</span> <span>{v || "—"}</span>

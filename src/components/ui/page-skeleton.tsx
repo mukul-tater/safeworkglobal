@@ -297,40 +297,49 @@ export function ApplicationListSkeleton({ count = 5 }: { count?: number }) {
 
 export function AdminDashboardSkeleton() {
   return (
-    <div className="space-y-8 animate-in fade-in duration-300">
+    <div className="space-y-6 animate-in fade-in duration-300" aria-busy="true" aria-label="Loading dashboard">
       <div className="space-y-2">
-        <Skeleton className="h-8 w-64" />
-        <Skeleton className="h-4 w-96" />
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-4 w-40" />
       </div>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <Card key={i} className="p-4">
-            <div className="flex items-center justify-between mb-2">
-              <Skeleton className="h-6 w-6 rounded" />
-              <Skeleton className="h-8 w-12" />
-            </div>
-            <Skeleton className="h-3 w-20" />
+      {/* KPI tiles */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Card key={i} className="p-4 space-y-3">
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="h-8 w-24" />
+            <Skeleton className="h-3 w-28" />
           </Card>
         ))}
       </div>
 
-      {/* Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Card key={i} className="p-6">
-            <Skeleton className="h-6 w-40 mb-4" />
-            <div className="space-y-3">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Needs action + pipeline */}
+        <div className="lg:col-span-2 space-y-6">
+          {Array.from({ length: 2 }).map((_, i) => (
+            <Card key={i} className="p-6 space-y-3">
+              <Skeleton className="h-6 w-40" />
+              {Array.from({ length: 5 }).map((_, j) => (
+                <Skeleton key={j} className="h-8 w-full" />
+              ))}
+            </Card>
+          ))}
+        </div>
+        {/* Health, partners, activity */}
+        <div className="space-y-6">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Card key={i} className="p-6 space-y-3">
+              <Skeleton className="h-6 w-32" />
               {Array.from({ length: 3 }).map((_, j) => (
                 <div key={j} className="flex justify-between items-center">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-6 w-16" />
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton className="h-4 w-16" />
                 </div>
               ))}
-            </div>
-          </Card>
-        ))}
+            </Card>
+          ))}
+        </div>
       </div>
     </div>
   );

@@ -82,7 +82,6 @@ const Dashboard = lazy(() => import("./pages/Dashboard"));
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const PartnerApprovals = lazy(() => import("./pages/admin/PartnerApprovals"));
 const AdminLoginPage = lazy(() => import("./pages/admin/AdminLoginPage"));
-const AdminRegisterPage = lazy(() => import("./pages/admin/AdminRegisterPage"));
 const InvestorDashboard = lazy(() => import("./pages/admin/InvestorDashboard"));
 const UserManagement = lazy(() => import("./pages/admin/UserManagement"));
 const IDVerification = lazy(() => import("./pages/admin/IDVerification"));
@@ -130,6 +129,9 @@ const AdminLsps = lazy(() => import("./pages/admin/AdminLsps"));
 const AdminLspDeveloperDocs = lazy(() => import("./pages/admin/AdminLspDeveloperDocs"));
 const AdminLspWeeklyReport = lazy(() => import("./pages/admin/AdminLspWeeklyReport"));
 const AdminLspPortal = lazy(() => import("./pages/admin/AdminLspPortal"));
+const AdminMarketing = lazy(() => import("./pages/admin/AdminMarketing"));
+const AdminTeam = lazy(() => import("./pages/admin/AdminTeam"));
+const AdminAuditLog = lazy(() => import("./pages/admin/AdminAuditLog"));
 const LspEntryPage = lazy(() => import("./modules/lsp/pages/LspEntryPage"));
 const LspVerifyPage = lazy(() => import("./modules/lsp/pages/LspVerifyPage"));
 const LspDeniedPage = lazy(() => import("./modules/lsp/pages/LspDeniedPage"));
@@ -456,7 +458,7 @@ function AppShell() {
 
           {/* Admin portal */}
           <Route path="/admin/login" element={<AdminLoginPage />} />
-          <Route path="/admin/register" element={<AdminRegisterPage />} />
+          <Route path="/admin/register" element={<Navigate to="/admin/login" replace />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/admin/dashboard" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
           <Route path="/admin/investor-dashboard" element={<AdminRoute><InvestorDashboard /></AdminRoute>} />
@@ -468,7 +470,7 @@ function AppShell() {
           <Route path="/admin/partner-workers" element={<AdminRoute><AdminPartnerWorkers /></AdminRoute>} />
           <Route path="/admin/partners" element={<AdminRoute><PartnerApprovals /></AdminRoute>} />
           <Route path="/admin/partners-v2" element={<AdminRoute><AdminPartnersV2 /></AdminRoute>} />
-          <Route path="/admin/partner-ecosystem" element={<AdminRoute><AdminPartnersV2 /></AdminRoute>} />
+          <Route path="/admin/partner-ecosystem" element={<Navigate to="/admin/partners-v2" replace />} />
           <Route path="/admin/jobs" element={<AdminRoute><JobVerification /></AdminRoute>} />
           <Route path="/admin/content-moderation" element={<AdminRoute><AdminContentModeration /></AdminRoute>} />
           <Route path="/admin/messages" element={<AdminRoute><AdminMessages /></AdminRoute>} />
@@ -501,7 +503,7 @@ function AppShell() {
           <Route path="/admin/document-verification" element={<Navigate to="/admin/journey-ops?tab=kyc" replace />} />
           <Route path="/admin/id-verification" element={<AdminRoute><IDVerification /></AdminRoute>} />
           <Route path="/admin/ecr-management" element={<AdminRoute><ECRManagement /></AdminRoute>} />
-          <Route path="/admin/job-verification" element={<AdminRoute><JobVerification /></AdminRoute>} />
+          <Route path="/admin/job-verification" element={<Navigate to="/admin/jobs" replace />} />
           <Route path="/admin/post-job" element={<AdminRoute><AdminPostJob /></AdminRoute>} />
           <Route path="/admin/payment-settings" element={<AdminRoute><AdminPaymentSettings /></AdminRoute>} />
           <Route path="/admin/edit-job/:jobId" element={<AdminRoute><EditJob /></AdminRoute>} />
@@ -520,6 +522,9 @@ function AppShell() {
           <Route path="/admin/lsp-docs" element={<AdminRoute><AdminLspDeveloperDocs /></AdminRoute>} />
           <Route path="/admin/lsp-weekly-report" element={<AdminRoute><AdminLspWeeklyReport /></AdminRoute>} />
           <Route path="/admin/lsp-portal" element={<AdminRoute><AdminLspPortal /></AdminRoute>} />
+          <Route path="/admin/marketing" element={<AdminRoute><AdminMarketing /></AdminRoute>} />
+          <Route path="/admin/team" element={<AdminRoute><AdminTeam /></AdminRoute>} />
+          <Route path="/admin/audit-log" element={<AdminRoute><AdminAuditLog /></AdminRoute>} />
           <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
 
           <Route path="*" element={<NotFound />} />

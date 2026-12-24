@@ -1,17 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
 
-export const WHITELISTED_ADMIN_EMAILS = [
-  'admin@safeworkglobal.com',
-  'ops@safeworkglobal.com',
-  'mukultater@safeworkglobal.com',
-] as const;
-
-export function isWhitelistedAdminEmail(email: string): boolean {
-  return WHITELISTED_ADMIN_EMAILS.includes(
-    email.trim().toLowerCase() as (typeof WHITELISTED_ADMIN_EMAILS)[number],
-  );
-}
-
 async function hasAdminRole(userId: string): Promise<boolean> {
   const { data } = await supabase
     .from('user_roles')

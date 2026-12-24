@@ -1,15 +1,21 @@
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { adminNavGroups, adminProfileMenu } from "@/config/adminNav";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import AdminPagination from "@/components/admin/AdminPagination";
+import { escapeIlike, useAdminPagedList } from "@/hooks/useAdminPagedList";
+import type { Database } from "@/integrations/supabase/types";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Search, Eye, Store, MapPin } from "lucide-react";
+import { Search, Eye, Store, MapPin, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
+
+type WorkerStatus = Database["public"]["Enums"]["partner_worker_status"];
+const isMissingTable = (message: string) => /does not exist|relation/i.test(message);
 
 interface PartnerWorkerRow {
   id: string;
@@ -30,96 +36,108 @@ interface PartnerWorkerRow {
 }
 
 export default function AdminPartnerWorkers() {
-  const [workers, setWorkers] = useState<PartnerWorkerRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [viewWorker, setViewWorker] = useState<PartnerWorkerRow | null>(null);
 
-  useEffect(() => { fetchPartnerWorkers(); }, []);
-
-  const fetchPartnerWorkers = async () => {
-    try {
-      const { data: partnerWorkers, error } = await (supabase as any)
+  const list = useAdminPagedList<PartnerWorkerRow>({
+    key: "partner-workers",
+    filters: [statusFilter],
+    fetchPage: async ({ from, to, search }) => {
+      let query = supabase
         .from("partner_workers")
-        .select("*")
-        .order("created_at", { ascending: false });
-
+        .select("*", { count: "exact" })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to);
+      if (statusFilter !== "all") query = query.eq("status", statusFilter as WorkerStatus);
+      if (search) {
+        const term = escapeIlike(search);
+        const { data: partners, error: partnerError } = await supabase
+          .from("partner_profiles")
+          .select("id")
+          .or(`center_name.ilike.%${term}%,agency_name.ilike.%${term}%,partner_code.ilike.%${term}%`)
+          .limit(200);
+        if (partnerError) throw new Error(partnerError.message);
+        const clauses = [`full_name.ilike.%${term}%`, `mobile.ilike.%${term}%`, `skill.ilike.%${term}%`];
+        if (partners?.length) clauses.push(`partner_profile_id.in.(${partners.map((p) => p.id).join(",")})`);
+        query = query.or(clauses.join(","));
+      }
+      const { data: partnerWorkers, error, count } = await query;
       if (error) {
         // Table may not exist in all environments
-        if (/does not exist|relation/i.test(error.message)) {
-          setWorkers([]);
-          return;
-        }
-        throw error;
+        if (isMissingTable(error.message)) return { rows: [], total: 0 };
+        throw new Error(error.message);
       }
 
-      const partnerIds = [...new Set((partnerWorkers || []).map((w: { partner_profile_id: string }) => w.partner_profile_id))] as string[];
-      let partnerMap: Record<string, { company_name?: string; partner_code?: string; emitra_id?: string }> = {};
-
+      const partnerIds = [...new Set((partnerWorkers ?? []).map((w) => w.partner_profile_id))];
+      const partnerMap = new Map<string, { center_name: string | null; agency_name: string | null; partner_code: string | null; emitra_id: string | null }>();
       if (partnerIds.length > 0) {
-        const { data: partners } = await (supabase as any)
+        const { data: partners, error: partnerError } = await supabase
           .from("partner_profiles")
-          .select("id, company_name, partner_code, emitra_id")
+          .select("id, center_name, agency_name, partner_code, emitra_id")
           .in("id", partnerIds);
-        partnerMap = Object.fromEntries(((partners || []) as Array<{ id: string; company_name?: string; partner_code?: string; emitra_id?: string }>).map((p) => [p.id, p]));
+        if (partnerError) throw new Error(partnerError.message);
+        for (const p of partners ?? []) partnerMap.set(p.id, p);
       }
 
-      const rows: PartnerWorkerRow[] = (partnerWorkers || []).map((w: Record<string, unknown>) => {
-        const partner = partnerMap[w.partner_profile_id as string];
+      const rows: PartnerWorkerRow[] = (partnerWorkers ?? []).map((w) => {
+        const partner = partnerMap.get(w.partner_profile_id);
         return {
-          id: w.id as string,
-          full_name: w.full_name as string,
-          mobile: w.mobile as string,
-          skill: w.skill as string,
-          experience_level: w.experience_level as string,
-          status: w.status as string,
-          preferred_country: (w.preferred_country as string) ?? null,
-          state: (w.state as string) ?? null,
-          district: (w.district as string) ?? null,
-          expected_salary: (w.expected_salary as number) ?? null,
-          migration_category: (w.migration_category as string) ?? null,
-          created_at: new Date(w.created_at as string).toLocaleDateString(),
-          partner_name: partner?.company_name || "Unknown Partner",
+          id: w.id,
+          full_name: w.full_name,
+          mobile: w.mobile,
+          skill: w.skill,
+          experience_level: w.experience_level,
+          status: w.status,
+          preferred_country: w.preferred_country ?? null,
+          state: w.state ?? null,
+          district: w.district ?? null,
+          expected_salary: w.expected_salary ?? null,
+          migration_category: w.migration_category ?? null,
+          created_at: new Date(w.created_at).toLocaleDateString(),
+          partner_name: partner?.center_name || partner?.agency_name || "Unknown Partner",
           partner_code: partner?.partner_code ?? null,
           emitra_id: partner?.emitra_id ?? null,
         };
       });
-
-      setWorkers(rows);
-    } catch (err) {
-      console.error(err);
-      toast.error("Failed to load partner workers");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const filtered = workers.filter((w) => {
-    const q = search.toLowerCase();
-    const matchesSearch =
-      !q ||
-      w.full_name.toLowerCase().includes(q) ||
-      w.mobile.includes(q) ||
-      w.skill.toLowerCase().includes(q) ||
-      w.partner_name.toLowerCase().includes(q);
-    const matchesStatus = statusFilter === "all" || w.status === statusFilter;
-    return matchesSearch && matchesStatus;
+      return { rows, total: count };
+    },
   });
+
+  const stats = useQuery({
+    queryKey: ["admin-partner-worker-counts"],
+    queryFn: async () => {
+      const count = async (status?: WorkerStatus) => {
+        let q = supabase.from("partner_workers").select("id", { count: "exact", head: true });
+        if (status) q = q.eq("status", status);
+        const { count: n, error } = await q;
+        if (error) {
+          if (isMissingTable(error.message)) return 0;
+          throw new Error(error.message);
+        }
+        return n ?? 0;
+      };
+      const [total, registered, verified, placed] = await Promise.all([
+        count(), count("registered" as WorkerStatus), count("verified" as WorkerStatus), count("placed" as WorkerStatus),
+      ]);
+      return { total, registered, verified, placed };
+    },
+  });
+  const statValue = (n: number | undefined) => (n == null ? "—" : n.toLocaleString("en-IN"));
 
   return (
     <DashboardLayout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}>
       <h1 className="text-2xl md:text-3xl font-bold mb-2">E-Mitra Partner Workers</h1>
       <p className="text-muted-foreground text-sm mb-6">
-        Workers registered by E-Mitra partners — {workers.length} total
+        Workers registered by E-Mitra partners — {statValue(stats.data?.total)} total
       </p>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
         {[
-          { label: "Total", value: workers.length },
-          { label: "Registered", value: workers.filter((w) => w.status === "registered").length },
-          { label: "Verified", value: workers.filter((w) => w.status === "verified").length },
-          { label: "Placed", value: workers.filter((w) => w.status === "placed").length },
+          { label: "Total", value: statValue(stats.data?.total) },
+          { label: "Registered", value: statValue(stats.data?.registered) },
+          { label: "Verified", value: statValue(stats.data?.verified) },
+          { label: "Placed", value: statValue(stats.data?.placed) },
         ].map((s) => (
           <Card key={s.label} className="p-3 text-center">
             <p className="text-2xl font-bold text-primary">{s.value}</p>
@@ -131,7 +149,7 @@ export default function AdminPartnerWorkers() {
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Search worker, skill, partner..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input placeholder="Search worker, skill, partner..." className="pl-9" aria-label="Search partner workers" value={list.searchInput} onChange={(e) => list.setSearchInput(e.target.value)} />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="w-full sm:w-44"><SelectValue placeholder="Status" /></SelectTrigger>
@@ -145,15 +163,20 @@ export default function AdminPartnerWorkers() {
         </Select>
       </div>
 
-      {loading ? (
-        <p className="text-muted-foreground">Loading partner workers...</p>
-      ) : filtered.length === 0 ? (
+      {list.error ? (
+        <Card className="p-8 text-center space-y-3">
+          <p className="text-sm text-destructive">Could not load partner workers: {list.error.message}</p>
+          <Button size="sm" variant="outline" onClick={() => list.reload()}>Retry</Button>
+        </Card>
+      ) : list.loading ? (
+        <p className="text-muted-foreground flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Loading partner workers...</p>
+      ) : list.rows.length === 0 ? (
         <Card className="p-8 text-center text-muted-foreground">
           No partner workers found. Workers appear here when E-Mitra partners register them.
         </Card>
       ) : (
         <div className="space-y-3">
-          {filtered.map((w) => (
+          {list.rows.map((w) => (
             <Card key={w.id} className="p-4 md:p-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
@@ -180,6 +203,10 @@ export default function AdminPartnerWorkers() {
             </Card>
           ))}
         </div>
+      )}
+      {!list.error && (
+        <AdminPagination page={list.page} pageSize={list.pageSize} total={list.total} rowCount={list.rows.length}
+          hasNext={list.hasNext} fetching={list.fetching} onPageChange={list.setPage} noun="workers" />
       )}
 
       <Dialog open={!!viewWorker} onOpenChange={() => setViewWorker(null)}>

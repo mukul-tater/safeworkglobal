@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import { ensureAdminAccess, isWhitelistedAdminEmail } from '@/lib/adminAuth';
+import { ensureAdminAccess } from '@/lib/adminAuth';
 import AdminLayout from './AdminLayout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -52,7 +52,7 @@ export default function AdminLoginPage() {
         /invalid login credentials|invalid_credentials|email not confirmed/i.test(raw);
       setError(
         looksMissing
-          ? `${raw} If this is the first admin login, create the account at /admin/register (whitelisted emails only), or run scripts/ensure-demo-admin.sql in Supabase.`
+          ? `${raw} New admins are added by a super admin from Admin team, using an existing confirmed account.`
           : raw,
       );
       setLoading(false);
@@ -108,17 +108,11 @@ export default function AdminLoginPage() {
                   loginPath="/admin/login"
                   initialIdentifier={email}
                   title="Reset admin password"
-                  description="Enter your approved admin email. We'll send a secure link to set a new password. Reset links only work for whitelisted SafeWork Global admin accounts."
+                  description="Enter your admin email. We'll send a secure link to set a new password."
                   identifierLabel="Admin email"
                   identifierPlaceholder="admin@safeworkglobal.com"
                   triggerClassName="text-sm"
-                  resolveAuthEmail={async (raw) => {
-                    const normalized = raw.trim().toLowerCase();
-                    if (!isWhitelistedAdminEmail(normalized)) {
-                      throw new Error('Password reset is only available for approved admin emails.');
-                    }
-                    return normalized;
-                  }}
+                  resolveAuthEmail={async (raw) => raw.trim().toLowerCase()}
                 />
               </div>
               <Input
@@ -137,10 +131,7 @@ export default function AdminLoginPage() {
           </form>
 
           <p className="text-center text-sm text-muted-foreground mt-6 pt-6 border-t border-border">
-            Need an admin account?{' '}
-            <Link to="/admin/register" className="text-primary font-medium hover:underline">
-              Create admin account
-            </Link>
+            New admins are added by a super admin from Admin team.
           </p>
         </CardContent>
       </Card>

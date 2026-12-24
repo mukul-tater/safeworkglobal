@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import DashboardLayout from '@/components/layout/DashboardLayout';
@@ -9,12 +9,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
-import { Copy, Plus, RefreshCw, Link2, KeyRound, BookOpen } from 'lucide-react';
+import { Copy, Plus, RefreshCw, Link2, KeyRound, BookOpen, Search } from 'lucide-react';
+import AdminPagination from '@/components/admin/AdminPagination';
+import { escapeIlike, useAdminPagedList } from '@/hooks/useAdminPagedList';
 import type { LspPartnerPublic, LspStatus } from '@/modules/lsp/types/lsp.types';
 import { buildLaunchUrlFromParams, buildOneTimeLaunchUrl } from '@/modules/lsp/services/lspToken';
 import AkshPaymentWebhooks from '@/components/admin/AkshPaymentWebhooks';
 
-const sb = supabase as any;
+type LaunchParams = Parameters<typeof buildLaunchUrlFromParams>[1];
 
 type LspRow = LspPartnerPublic & {
   contact_name?: string | null;
@@ -23,8 +25,6 @@ type LspRow = LspPartnerPublic & {
 };
 
 export default function AdminLsps() {
-  const [rows, setRows] = useState<LspRow[]>([]);
-  const [loading, setLoading] = useState(true);
   const [secretOnce, setSecretOnce] = useState<string | null>(null);
   const [launchUrl, setLaunchUrl] = useState<string | null>(null);
   const [form, setForm] = useState({
@@ -36,20 +36,29 @@ export default function AdminLsps() {
     contact_email: '',
   });
 
-  const load = async () => {
-    setLoading(true);
-    const { data, error } = await sb
-      .from('lsp_partners')
-      .select('id, code, name, state, status, contact_name, contact_mobile, contact_email, created_at')
-      .order('created_at', { ascending: false });
-    if (error) toast.error(error.message);
-    setRows(data ?? []);
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    load();
-  }, []);
+  const list = useAdminPagedList<LspRow>({
+    key: 'lsp-partners',
+    fetchPage: async ({ from, to, search }) => {
+      let query = supabase
+        .from('lsp_partners')
+        .select('id, code, name, state, status, contact_name, contact_mobile, contact_email, created_at', { count: 'exact' })
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, to);
+      if (search) {
+        const term = escapeIlike(search);
+        query = query.or(
+          ['code', 'name', 'state', 'contact_name', 'contact_mobile', 'contact_email']
+            .map((c) => `${c}.ilike.%${term}%`).join(','),
+        );
+      }
+      const { data, error, count } = await query;
+      if (error) throw new Error(error.message);
+      return { rows: (data ?? []) as LspRow[], total: count };
+    },
+  });
+  const rows = list.rows;
+  const load = () => { void list.reload(); };
 
   const copy = async (text: string, label: string) => {
     await navigator.clipboard.writeText(text);
@@ -61,7 +70,7 @@ export default function AdminLsps() {
       toast.error('Code and name required');
       return;
     }
-    const { data, error } = await sb.rpc('admin_create_lsp', {
+    const { data, error } = await supabase.rpc('admin_create_lsp', {
       p_code: form.code.trim(),
       p_name: form.name.trim(),
       p_state: form.state.trim() || 'Rajasthan',
@@ -74,43 +83,45 @@ export default function AdminLsps() {
       toast.error(error.message);
       return;
     }
-    setSecretOnce(data.token_secret);
-    toast.success(`Created ${data.code} — copy the secret now`);
+    const created = data as { token_secret?: string; code?: string } | null;
+    setSecretOnce(created?.token_secret ?? null);
+    toast.success(`Created ${created?.code ?? form.code.trim()} — copy the secret now`);
     setForm({ code: '', name: '', state: 'Rajasthan', contact_name: '', contact_mobile: '', contact_email: '' });
     load();
   };
 
   const setStatus = async (id: string, status: LspStatus) => {
-    const { error } = await sb.rpc('admin_set_lsp_status', { p_lsp_id: id, p_status: status });
+    const { error } = await supabase.rpc('admin_set_lsp_status', { p_lsp_id: id, p_status: status });
     if (error) return toast.error(error.message);
     toast.success(`Status → ${status}`);
     load();
   };
 
   const rotateSecret = async (id: string) => {
-    const { data, error } = await sb.rpc('admin_rotate_lsp_secret', { p_lsp_id: id });
+    const { data, error } = await supabase.rpc('admin_rotate_lsp_secret', { p_lsp_id: id });
     if (error) return toast.error(error.message);
-    setSecretOnce(data.token_secret);
+    setSecretOnce((data as { token_secret?: string } | null)?.token_secret ?? null);
     toast.success('Secret rotated — copy it now');
   };
 
   const issueHmacUrl = async (id: string) => {
-    const { data, error } = await sb.rpc('issue_lsp_launch_params', {
+    const { data, error } = await supabase.rpc('issue_lsp_launch_params', {
       p_lsp_id: id,
       p_ttl_seconds: 900,
     });
     if (error) return toast.error(error.message);
-    const url = buildLaunchUrlFromParams(window.location.origin, data);
+    const url = buildLaunchUrlFromParams(window.location.origin, data as unknown as LaunchParams);
     setLaunchUrl(url);
     await copy(url, 'Launch URL');
   };
 
   const issueOneTimeUrl = async (id: string, code: string) => {
-    const { data, error } = await sb.rpc('issue_lsp_one_time_token', {
+    const { data: issued, error } = await supabase.rpc('issue_lsp_one_time_token', {
       p_lsp_id: id,
       p_ttl_seconds: 900,
     });
     if (error) return toast.error(error.message);
+    const data = issued as { token: string; path?: string };
     const url = buildOneTimeLaunchUrl(window.location.origin, {
       lsp: code,
       token: data.token,
@@ -121,8 +132,8 @@ export default function AdminLsps() {
   };
 
   const statusBadge = (s: string) => {
-    const variant = s === 'active' ? 'default' : s === 'suspended' ? 'destructive' : 'secondary';
-    return <Badge variant={variant as any}>{s}</Badge>;
+    const variant: 'default' | 'destructive' | 'secondary' = s === 'active' ? 'default' : s === 'suspended' ? 'destructive' : 'secondary';
+    return <Badge variant={variant}>{s}</Badge>;
   };
 
   return (
@@ -224,11 +235,26 @@ export default function AdminLsps() {
           </Button>
         </CardHeader>
         <CardContent className="space-y-3">
-          {loading ? (
+          <div className="relative max-w-sm">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              className="pl-9"
+              placeholder="Search code, name or contact"
+              aria-label="Search LSPs"
+              value={list.searchInput}
+              onChange={(e) => list.setSearchInput(e.target.value)}
+            />
+          </div>
+          {list.error ? (
+            <div className="py-6 text-center space-y-3">
+              <p className="text-sm text-destructive">Could not load LSPs: {list.error.message}</p>
+              <Button size="sm" variant="outline" onClick={load}>Retry</Button>
+            </div>
+          ) : list.loading ? (
             <p className="text-sm text-muted-foreground">Loading…</p>
           ) : rows.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No LSPs yet. Run migration <code className="text-xs">20260729100000_lsp_partners.sql</code> then refresh.
+              {list.search ? 'No LSPs match this search.' : <>No LSPs yet. Run migration <code className="text-xs">20260729100000_lsp_partners.sql</code> then refresh.</>}
             </p>
           ) : (
             rows.map((r) => (
@@ -267,6 +293,10 @@ export default function AdminLsps() {
                 </div>
               </div>
             ))
+          )}
+          {!list.error && (
+            <AdminPagination page={list.page} pageSize={list.pageSize} total={list.total} rowCount={rows.length}
+              hasNext={list.hasNext} fetching={list.fetching} onPageChange={list.setPage} noun="LSPs" />
           )}
         </CardContent>
       </Card>

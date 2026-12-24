@@ -53,7 +53,7 @@ export default function WorkerExportDialog({ open, onOpenChange, workers }: Prop
   const subject =
     workers.length === 1
       ? workers[0].fullName || workers[0].phone || "this worker"
-      : `${workers.length} workers in the current list`;
+      : `${workers.length} workers matching the current search and filter`;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

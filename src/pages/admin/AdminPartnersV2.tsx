@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
+import AdminPagination from "@/components/admin/AdminPagination";
+import { escapeIlike, useAdminPagedList } from "@/hooks/useAdminPagedList";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { adminNavGroups, adminProfileMenu } from "@/config/adminNav";
 import { Card } from "@/components/ui/card";
@@ -24,7 +27,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Loader2, Search } from "lucide-react";
+
+type PartnerOrgStatus = Database["public"]["Enums"]["partner_org_status"];
 import { adminSetUserEnabled } from "@/services/AdminService";
 import AdminDeleteUserButton from "@/components/admin/AdminDeleteUserButton";
 
@@ -94,10 +99,8 @@ function statusLabel(status: string): string {
 export default function AdminPartnersV2() {
   const [searchParams, setSearchParams] = useSearchParams();
   const typeCode = searchParams.get("type");
-  const [rows, setRows] = useState<PartnerRow[]>([]);
   const [types, setTypes] = useState<{ id: string; code: string; name: string }[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [q, setQ] = useState("");
+  const [typesReady, setTypesReady] = useState(!typeCode);
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>(
     typeCode?.toUpperCase() === "SSVN" ? "pending" : "all",
@@ -108,55 +111,85 @@ export default function AdminPartnersV2() {
   const [reason, setReason] = useState("");
   const [acting, setActing] = useState(false);
 
-  const load = async () => {
-    setLoading(true);
-    const columns = `id, user_id, partner_code, status, verification_status, can_add_workers, rejection_reason, state, district, city, rating, created_at,
+  const list = useAdminPagedList<PartnerRow>({
+    key: "partners-v2",
+    filters: [typeFilter, statusFilter],
+    // Wait for ?type= to resolve to an id so the first page is not unfiltered.
+    enabled: typesReady,
+    fetchPage: async ({ from, to, search }) => {
+      const columns = `id, user_id, partner_code, status, verification_status, can_add_workers, rejection_reason, state, district, city, rating, created_at,
                partner_types:partner_type_id(code, name),
                partner_profiles_ext(${EXT_COLUMNS})`;
-    const withoutFlag = `id, user_id, partner_code, status, verification_status, rejection_reason, state, district, city, rating, created_at,
+      const withoutFlag = `id, user_id, partner_code, status, verification_status, rejection_reason, state, district, city, rating, created_at,
                partner_types:partner_type_id(code, name),
                partner_profiles_ext(${EXT_COLUMNS})`;
 
-    const run = (select: string) => {
-      let query = (supabase as any).from("partners").select(select).order("created_at", { ascending: false });
-      if (typeFilter !== "all") query = query.eq("partner_type_id", typeFilter);
-      if (statusFilter !== "all") query = query.eq("status", statusFilter);
-      return query;
-    };
+      let searchClause: string | null = null;
+      if (search) {
+        const term = escapeIlike(search);
+        const { data: extMatches, error: extError } = await supabase
+          .from("partner_profiles_ext")
+          .select("partner_id")
+          .or(["company_name", "owner_name", "email", "mobile"].map((c) => `${c}.ilike.%${term}%`).join(","))
+          .limit(200);
+        if (extError) throw new Error(extError.message);
+        const clauses = ["partner_code", "state", "district", "city"].map((c) => `${c}.ilike.%${term}%`);
+        if (extMatches?.length) clauses.push(`id.in.(${extMatches.map((m) => m.partner_id).join(",")})`);
+        searchClause = clauses.join(",");
+      }
 
-    const first = await run(columns);
-    const missingFlag = first.error && /can_add_workers/i.test(first.error.message || "");
-    const result = missingFlag ? await run(withoutFlag) : first;
-    setCanToggleAddWorker(!missingFlag);
-    const list = ((result.data ?? []) as PartnerRow[]).map((row) => ({
-      ...row,
-      can_add_workers: row.can_add_workers === true,
-      partner_profiles_ext: oneExt(row.partner_profiles_ext),
-    }));
-    setRows(list);
+      const run = (select: string) => {
+        let query = supabase
+          .from("partners")
+          .select(select, { count: "exact" })
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to);
+        if (typeFilter !== "all") query = query.eq("partner_type_id", typeFilter);
+        if (statusFilter !== "all") query = query.eq("status", statusFilter as PartnerOrgStatus);
+        if (searchClause) query = query.or(searchClause);
+        return query;
+      };
+
+      const first = await run(columns);
+      const missingFlag = !!first.error && /can_add_workers/i.test(first.error.message || "");
+      const result = missingFlag ? await run(withoutFlag) : first;
+      setCanToggleAddWorker(!missingFlag);
+      if (result.error) throw new Error(result.error.message);
+      const rows = ((result.data ?? []) as unknown as PartnerRow[]).map((row) => ({
+        ...row,
+        can_add_workers: row.can_add_workers === true,
+        partner_profiles_ext: oneExt(row.partner_profiles_ext),
+      }));
+      return { rows, total: result.count };
+    },
+  });
+
+  const load = () => { void list.reload(); };
+
+  // Keep an open review dialog in sync with refreshed rows.
+  useEffect(() => {
     setSelected((current) => {
       if (!current) return current;
-      return list.find((row) => row.id === current.id) ?? current;
+      return list.rows.find((row) => row.id === current.id) ?? current;
     });
-    setLoading(false);
-  };
+  }, [list.rows]);
 
   useEffect(() => {
-    (supabase as any).from("partner_types").select("id, code, name").eq("active", true).order("sort_order")
-      .then(({ data }: any) => {
-        const list = (data ?? []) as { id: string; code: string; name: string }[];
-        setTypes(list);
+    supabase.from("partner_types").select("id, code, name").eq("active", true).order("sort_order")
+      .then(({ data }) => {
+        const found = (data ?? []) as { id: string; code: string; name: string }[];
+        setTypes(found);
         if (typeCode) {
-          const match = list.find((t) => t.code.toLowerCase() === typeCode.toLowerCase());
+          const match = found.find((t) => t.code.toLowerCase() === typeCode.toLowerCase());
           if (match) setTypeFilter(match.id);
         }
+        setTypesReady(true);
       });
   }, [typeCode]);
 
-  useEffect(() => { load(); }, [typeFilter, statusFilter]);
-
   const setCanAddWorkers = async (id: string, enabled: boolean) => {
-    const { error } = await (supabase as any).rpc("admin_set_partner_can_add_workers", {
+    const { error } = await supabase.rpc("admin_set_partner_can_add_workers", {
       p_partner_id: id,
       p_enabled: enabled,
     });
@@ -192,7 +225,7 @@ export default function AdminPartnersV2() {
 
   const setStatus = async (id: string, status: "approved" | "rejected" | "suspended", note?: string) => {
     setActing(true);
-    const { error } = await (supabase as any).rpc("admin_set_partner_status", {
+    const { error } = await supabase.rpc("admin_set_partner_status", {
       p_partner_id: id, p_status: status, p_reason: note ?? null,
     });
     setActing(false);
@@ -237,19 +270,6 @@ export default function AdminPartnersV2() {
       ? selectedType.name
       : "Partners";
 
-  const filtered = rows.filter((r) => {
-    if (!q) return true;
-    const hay = [
-      r.partner_code,
-      r.partner_profiles_ext?.company_name,
-      r.partner_profiles_ext?.owner_name,
-      r.partner_profiles_ext?.email,
-      r.partner_profiles_ext?.mobile,
-      r.state, r.district, r.city,
-    ].filter(Boolean).join(" ").toLowerCase();
-    return hay.includes(q.toLowerCase());
-  });
-
   const ext = selected?.partner_profiles_ext;
   const bank = ext?.bank && typeof ext.bank === "object" ? ext.bank : null;
 
@@ -267,8 +287,11 @@ export default function AdminPartnersV2() {
 
         <Card className="p-4 flex flex-wrap gap-3 items-end">
           <div className="flex-1 min-w-[200px]">
-            <label className="text-xs text-muted-foreground">Search</label>
-            <Input placeholder="Name, code, mobile, city..." value={q} onChange={(e) => setQ(e.target.value)} />
+            <label className="text-xs text-muted-foreground" htmlFor="partners-search">Search</label>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input id="partners-search" className="pl-9" placeholder="Name, code, mobile, city..." value={list.searchInput} onChange={(e) => list.setSearchInput(e.target.value)} />
+            </div>
           </div>
           <div className="w-48">
             <label className="text-xs text-muted-foreground">Type</label>
@@ -295,9 +318,14 @@ export default function AdminPartnersV2() {
           </div>
         </Card>
 
-        {loading ? (
-          <div>Loading...</div>
-        ) : filtered.length === 0 ? (
+        {list.error ? (
+          <Card className="p-12 text-center space-y-3">
+            <p className="text-sm text-destructive">Could not load partners: {list.error.message}</p>
+            <Button size="sm" variant="outline" onClick={() => void list.reload()}>Retry</Button>
+          </Card>
+        ) : list.loading || !typesReady ? (
+          <div className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading...</div>
+        ) : list.rows.length === 0 ? (
           <Card className="p-12 text-center text-muted-foreground">
             {statusFilter === "pending" && isTradeTestQueue
               ? "No trade test centres are waiting for approval."
@@ -305,7 +333,7 @@ export default function AdminPartnersV2() {
           </Card>
         ) : (
           <div className="space-y-2">
-            {filtered.map((r) => (
+            {list.rows.map((r) => (
               <Card key={r.id} className="p-4">
                 <div className="flex items-start justify-between gap-4 flex-wrap">
                   <div>
@@ -364,6 +392,10 @@ export default function AdminPartnersV2() {
               </Card>
             ))}
           </div>
+        )}
+        {!list.error && typesReady && (
+          <AdminPagination page={list.page} pageSize={list.pageSize} total={list.total} rowCount={list.rows.length}
+            hasNext={list.hasNext} fetching={list.fetching} onPageChange={list.setPage} noun="partners" />
         )}
       </div>
 

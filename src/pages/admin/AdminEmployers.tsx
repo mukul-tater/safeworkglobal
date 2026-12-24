@@ -1,6 +1,7 @@
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { adminNavGroups, adminProfileMenu } from "@/config/adminNav";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import AdminDeleteUserButton from "@/components/admin/AdminDeleteUserButton";
 import { adminCreateEmployer } from "@/services/AdminService";
+import AdminPagination from "@/components/admin/AdminPagination";
+import { escapeIlike, useAdminPagedList, type PagedFetchArgs } from "@/hooks/useAdminPagedList";
 import { passwordSignupIssue, PASSWORD_HINT, sanitizePasswordInput } from "@/lib/validations/password";
 
 interface EmployerRow {
@@ -29,10 +32,122 @@ interface EmployerRow {
   profile: Record<string, unknown> | null;
 }
 
+/** Most ids per related table that a search expands to, to keep the request URL bounded. */
+const SEARCH_ID_LIMIT = 100;
+
+/** Resolve a search over contact and company fields to employer user ids. */
+async function employerSearchIds(search: string): Promise<string[]> {
+  const q = escapeIlike(search);
+  const [profiles, companies] = await Promise.all([
+    supabase.from("profiles").select("id").or(`full_name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%`).limit(SEARCH_ID_LIMIT),
+    supabase.from("employer_profiles").select("user_id").or(`company_name.ilike.%${q}%,industry.ilike.%${q}%,country.ilike.%${q}%`).limit(SEARCH_ID_LIMIT),
+  ]);
+  const failed = profiles.error || companies.error;
+  if (failed) throw new Error(failed.message);
+  return [...new Set([...(profiles.data || []).map((r) => r.id), ...(companies.data || []).map((r) => r.user_id)])];
+}
+
+/** Every job row (employer_id, status) for the given employers, paged past the response cap. */
+async function jobsForEmployers(employerIds: string[]) {
+  const rows: { employer_id: string; status: string | null }[] = [];
+  for (;;) {
+    const { data, error } = await supabase
+      .from("jobs")
+      .select("id, employer_id, status")
+      .in("employer_id", employerIds)
+      .order("id")
+      .range(rows.length, rows.length + 999);
+    if (error) throw new Error(error.message);
+    if (!data?.length) return rows;
+    rows.push(...data);
+    if (data.length < 1000) return rows;
+  }
+}
+
+async function fetchEmployersPage({ from, to, search }: PagedFetchArgs) {
+  let query = supabase
+    .from("user_roles")
+    .select("user_id, created_at", { count: "exact" })
+    .eq("role", "employer")
+    .order("created_at", { ascending: false, nullsFirst: false })
+    .order("user_id")
+    .range(from, to);
+  if (search) {
+    const ids = await employerSearchIds(search);
+    if (!ids.length) return { rows: [] as EmployerRow[], total: 0 };
+    query = query.in("user_id", ids);
+  }
+  const { data: roles, error, count } = await query;
+  if (error) throw new Error(error.message);
+  const employerIds = (roles || []).map((r) => r.user_id);
+  if (employerIds.length === 0) return { rows: [] as EmployerRow[], total: count ?? 0 };
+
+  // Related data for this page's employers only.
+  const [profilesRes, employerProfilesRes, jobs] = await Promise.all([
+    supabase.from("profiles").select("id, email, full_name, phone, created_at").in("id", employerIds),
+    supabase.from("employer_profiles").select("*").in("user_id", employerIds),
+    jobsForEmployers(employerIds),
+  ]);
+  if (profilesRes.error) throw new Error(profilesRes.error.message);
+  if (employerProfilesRes.error) throw new Error(employerProfilesRes.error.message);
+
+  const jobCounts: Record<string, number> = {};
+  const activeCounts: Record<string, number> = {};
+  jobs.forEach((j) => {
+    jobCounts[j.employer_id] = (jobCounts[j.employer_id] || 0) + 1;
+    if (j.status === "ACTIVE") activeCounts[j.employer_id] = (activeCounts[j.employer_id] || 0) + 1;
+  });
+  const profileById = new Map((profilesRes.data || []).map((p) => [p.id, p]));
+  const employerProfileById = new Map((employerProfilesRes.data || []).map((e) => [e.user_id, e]));
+
+  const rows: EmployerRow[] = employerIds.flatMap((id) => {
+    const p = profileById.get(id);
+    if (!p) return [];
+    const ep = employerProfileById.get(id);
+    return [{
+      id: p.id,
+      email: p.email,
+      full_name: p.full_name,
+      phone: p.phone,
+      joined: new Date(p.created_at).toLocaleDateString(),
+      company_name: ep?.company_name ?? null,
+      industry: ep?.industry ?? null,
+      country: ep?.country ?? null,
+      onboarding_completed: ep?.onboarding_completed ?? false,
+      job_count: jobCounts[p.id] || 0,
+      active_jobs: activeCounts[p.id] || 0,
+      profile: ep ?? null,
+    }];
+  });
+  return { rows, total: count ?? null };
+}
+
+async function headCount(build: () => PromiseLike<{ count: number | null; error: { message: string } | null }>) {
+  const { count, error } = await build();
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
 export default function AdminEmployers() {
-  const [employers, setEmployers] = useState<EmployerRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const list = useAdminPagedList<EmployerRow>({ key: "admin-employers", fetchPage: fetchEmployersPage });
+  const employers = list.rows;
+  const statsQuery = useQuery({
+    queryKey: ["admin-employers-stats"],
+    queryFn: async () => {
+      const [total, onboarded, jobs, activeJobs] = await Promise.all([
+        headCount(() => supabase.from("user_roles").select("id", { count: "exact", head: true }).eq("role", "employer")),
+        headCount(() => supabase.from("employer_profiles").select("id", { count: "exact", head: true }).eq("onboarding_completed", true)),
+        headCount(() => supabase.from("jobs").select("id", { count: "exact", head: true }).not("employer_id", "is", null)),
+        headCount(() => supabase.from("jobs").select("id", { count: "exact", head: true }).not("employer_id", "is", null).eq("status", "ACTIVE")),
+      ]);
+      return { total, onboarded, jobs, activeJobs };
+    },
+  });
+  const stats = statsQuery.data;
+  const fetchEmployers = () => {
+    void list.reload();
+    void statsQuery.refetch();
+  };
   const [viewEmployer, setViewEmployer] = useState<EmployerRow | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -43,57 +158,6 @@ export default function AdminEmployers() {
     companyName: "",
     phone: "",
   });
-
-  useEffect(() => { fetchEmployers(); }, []);
-
-  const fetchEmployers = async () => {
-    try {
-      const { data: roles } = await supabase.from("user_roles").select("user_id").eq("role", "employer");
-      const employerIds = (roles || []).map((r) => r.user_id);
-      if (employerIds.length === 0) {
-        setEmployers([]);
-        return;
-      }
-
-      const [{ data: profiles }, { data: employerProfiles }, { data: jobs }] = await Promise.all([
-        supabase.from("profiles").select("id, email, full_name, phone, created_at").in("id", employerIds),
-        supabase.from("employer_profiles").select("*").in("user_id", employerIds),
-        supabase.from("jobs").select("employer_id, status").in("employer_id", employerIds),
-      ]);
-
-      const jobCounts: Record<string, number> = {};
-      const activeCounts: Record<string, number> = {};
-      (jobs || []).forEach((j) => {
-        jobCounts[j.employer_id] = (jobCounts[j.employer_id] || 0) + 1;
-        if (j.status === "ACTIVE") activeCounts[j.employer_id] = (activeCounts[j.employer_id] || 0) + 1;
-      });
-
-      const rows: EmployerRow[] = (profiles || []).map((p) => {
-        const ep = employerProfiles?.find((e) => e.user_id === p.id);
-        return {
-          id: p.id,
-          email: p.email,
-          full_name: p.full_name,
-          phone: p.phone,
-          joined: new Date(p.created_at).toLocaleDateString(),
-          company_name: ep?.company_name ?? null,
-          industry: ep?.industry ?? null,
-          country: ep?.country ?? null,
-          onboarding_completed: ep?.onboarding_completed ?? false,
-          job_count: jobCounts[p.id] || 0,
-          active_jobs: activeCounts[p.id] || 0,
-          profile: ep,
-        };
-      });
-
-      setEmployers(rows.sort((a, b) => b.job_count - a.job_count));
-    } catch (err) {
-      console.error(err);
-      toast.error("Failed to load employers");
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const resetCreateForm = () => {
     setForm({ fullName: "", email: "", password: "", companyName: "", phone: "" });
@@ -137,24 +201,13 @@ export default function AdminEmployers() {
     fetchEmployers();
   };
 
-  const filtered = employers.filter((e) => {
-    const q = search.toLowerCase();
-    return (
-      !q ||
-      e.full_name?.toLowerCase().includes(q) ||
-      e.email.toLowerCase().includes(q) ||
-      e.company_name?.toLowerCase().includes(q) ||
-      e.industry?.toLowerCase().includes(q)
-    );
-  });
-
   return (
     <DashboardLayout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}>
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold mb-2">Employers</h1>
           <p className="text-muted-foreground text-sm">
-            All employer accounts, companies, and job postings — {employers.length} total
+            All employer accounts, companies, and job postings{stats ? ` — ${stats.total.toLocaleString("en-IN")} total` : ""}
           </p>
         </div>
         <Button className="shrink-0" onClick={() => setCreateOpen(true)}>
@@ -164,13 +217,13 @@ export default function AdminEmployers() {
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
         {[
-          { label: "Total", value: employers.length },
-          { label: "Onboarded", value: employers.filter((e) => e.onboarding_completed).length },
-          { label: "With Jobs", value: employers.filter((e) => e.job_count > 0).length },
-          { label: "Active Jobs", value: employers.reduce((s, e) => s + e.active_jobs, 0) },
+          { label: "Total", value: stats?.total },
+          { label: "Onboarded", value: stats?.onboarded },
+          { label: "Jobs Posted", value: stats?.jobs },
+          { label: "Active Jobs", value: stats?.activeJobs },
         ].map((s) => (
           <Card key={s.label} className="p-3 text-center">
-            <p className="text-2xl font-bold text-primary">{s.value}</p>
+            <p className="text-2xl font-bold text-primary">{s.value?.toLocaleString("en-IN") ?? "—"}</p>
             <p className="text-xs text-muted-foreground">{s.label}</p>
           </Card>
         ))}
@@ -178,16 +231,21 @@ export default function AdminEmployers() {
 
       <div className="relative mb-6">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input placeholder="Search company, contact, email..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Input placeholder="Search company, contact, email..." className="pl-9" value={list.searchInput} onChange={(e) => list.setSearchInput(e.target.value)} />
       </div>
 
-      {loading ? (
+      {list.loading ? (
         <p className="text-muted-foreground">Loading employers...</p>
-      ) : filtered.length === 0 ? (
+      ) : list.error ? (
+        <Card className="p-8 text-center">
+          <p className="text-destructive mb-3">Could not load employers: {list.error.message}</p>
+          <Button variant="outline" onClick={() => list.reload()}>Retry</Button>
+        </Card>
+      ) : employers.length === 0 ? (
         <Card className="p-8 text-center text-muted-foreground">No employers found</Card>
       ) : (
         <div className="space-y-3">
-          {filtered.map((e) => (
+          {employers.map((e) => (
             <Card key={e.id} className="p-4 md:p-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
@@ -225,6 +283,9 @@ export default function AdminEmployers() {
             </Card>
           ))}
         </div>
+      )}
+      {!list.error && (
+        <AdminPagination page={list.page} pageSize={list.pageSize} total={list.total} rowCount={employers.length} hasNext={list.hasNext} fetching={list.fetching} onPageChange={list.setPage} noun="employers" />
       )}
 
       <Dialog

@@ -1,6 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { LucideIcon, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import AboutLanguageToggle from "@/components/AboutLanguageToggle";
@@ -18,6 +18,8 @@ export interface NavItem {
   statusTone?: "completed" | "in_progress" | "waiting";
   /** Locked stepper step — not clickable (future / not unlocked). */
   disabled?: boolean;
+  /** Optional count pill (e.g. items waiting in an admin queue). Hidden when 0 or unset. */
+  count?: number | null;
 }
 
 export interface NavGroup {
@@ -34,6 +36,8 @@ interface DashboardSidebarProps {
   portalLabel: string;
   menuOpen?: boolean;
   onMenuOpenChange?: (open: boolean) => void;
+  /** Optional content under the portal label (e.g. the admin search button). */
+  topSlot?: ReactNode;
 }
 
 export function itemIsActive(item: NavItem, pathname: string, search: string): boolean {
@@ -104,6 +108,16 @@ function NavLinkRow({
           </span>
         )}
       </span>
+      {item.count != null && item.count > 0 && (
+        <span
+          className={cn(
+            "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none",
+            isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-primary/10 text-primary",
+          )}
+        >
+          {item.count > 999 ? "999+" : item.count.toLocaleString("en-IN")}
+        </span>
+      )}
     </>
   );
 
@@ -202,11 +216,13 @@ function SidebarBody({
   navGroups,
   portalLabel,
   onNavigate,
+  topSlot,
 }: {
   navItems?: NavItem[];
   navGroups?: NavGroup[];
   portalLabel: string;
   onNavigate: () => void;
+  topSlot?: ReactNode;
 }) {
   const location = useLocation();
 
@@ -225,6 +241,7 @@ function SidebarBody({
           {portalLabel}
         </span>
       </div>
+      {topSlot && <div className="mb-3 shrink-0">{topSlot}</div>}
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
         {navGroups ? (
           <div className="pb-4">
@@ -268,6 +285,7 @@ export default function DashboardSidebar({
   portalLabel,
   menuOpen = false,
   onMenuOpenChange,
+  topSlot,
 }: DashboardSidebarProps) {
   const handleNavigate = () => onMenuOpenChange?.(false);
 
@@ -280,6 +298,7 @@ export default function DashboardSidebar({
             navGroups={navGroups}
             portalLabel={portalLabel}
             onNavigate={handleNavigate}
+            topSlot={topSlot}
           />
         </SheetContent>
       </Sheet>
@@ -289,6 +308,7 @@ export default function DashboardSidebar({
           navGroups={navGroups}
           portalLabel={portalLabel}
           onNavigate={handleNavigate}
+          topSlot={topSlot}
         />
       </aside>
     </>

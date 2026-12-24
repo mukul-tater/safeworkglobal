@@ -8,10 +8,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Eye, Scale, Clock, CheckCircle, XCircle, AlertTriangle, FileText, MessageSquare, User } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Search, Eye, Scale, Clock, CheckCircle, XCircle, AlertTriangle, FileText, MessageSquare, User } from "lucide-react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import type { Json } from "@/integrations/supabase/types";
+import { Input } from "@/components/ui/input";
+import AdminPagination from "@/components/admin/AdminPagination";
+import { escapeIlike, useAdminPagedList, type PagedFetchArgs } from "@/hooks/useAdminPagedList";
 
 interface Dispute {
   id: string;
@@ -20,7 +25,7 @@ interface Dispute {
   dispute_type: string;
   status: string;
   priority: string;
-  evidence: any;
+  evidence: Json | null;
   filed_by: string;
   filed_against: string;
   created_at: string;
@@ -30,43 +35,66 @@ interface Dispute {
   resolved_at: string | null;
 }
 
+const DISPUTE_TABS = ['all', 'open', 'under_review', 'escalated', 'resolved'] as const;
+
+async function fetchDisputesPage({ from, to, search }: PagedFetchArgs, status: string) {
+  let query = supabase
+    .from('disputes')
+    .select('*', { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .range(from, to);
+  if (status !== 'all') query = query.eq('status', status);
+  if (search) {
+    const q = escapeIlike(search);
+    query = query.or(`title.ilike.%${q}%,description.ilike.%${q}%,dispute_type.ilike.%${q}%`);
+  }
+  const { data, error, count } = await query;
+  if (error) throw new Error(error.message);
+  return { rows: (data || []) as Dispute[], total: count ?? null };
+}
+
+async function countDisputes(column?: 'status' | 'priority', value?: string) {
+  let query = supabase.from('disputes').select('id', { count: 'exact', head: true });
+  if (column && value) query = query.eq(column, value);
+  const { count, error } = await query;
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
 export default function DisputeResolution() {
-  const [disputes, setDisputes] = useState<Dispute[]>([]);
+  const [tab, setTab] = useState<string>('all');
   const [selectedDispute, setSelectedDispute] = useState<Dispute | null>(null);
-  const [loading, setLoading] = useState(true);
   const [adminNotes, setAdminNotes] = useState("");
   const [resolution, setResolution] = useState("");
   const [newStatus, setNewStatus] = useState("");
   const { toast } = useToast();
-
-  useEffect(() => {
-    fetchDisputes();
-  }, []);
-
-  const fetchDisputes = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('disputes')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      setDisputes(data || []);
-    } catch (error) {
-      console.error('Error fetching disputes:', error);
-      toast({
-        title: "Error",
-        description: "Failed to load disputes",
-        variant: "destructive"
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const list = useAdminPagedList<Dispute>({
+    key: 'admin-disputes',
+    fetchPage: (args) => fetchDisputesPage(args, tab),
+    filters: [tab],
+  });
+  const countsQuery = useQuery({
+    queryKey: ['admin-disputes-counts'],
+    queryFn: async () => {
+      const [all, open, under_review, escalated, resolved, urgent] = await Promise.all([
+        countDisputes(),
+        countDisputes('status', 'open'),
+        countDisputes('status', 'under_review'),
+        countDisputes('status', 'escalated'),
+        countDisputes('status', 'resolved'),
+        countDisputes('priority', 'urgent'),
+      ]);
+      return { all, open, under_review, escalated, resolved, urgent } as Record<string, number>;
+    },
+  });
+  const counts = countsQuery.data;
+  const countLabel = (key: string) => (counts ? counts[key].toLocaleString('en-IN') : '—');
+  const fetchDisputes = () => Promise.all([list.reload(), countsQuery.refetch()]);
 
   const updateDisputeStatus = async (disputeId: string, status: string) => {
     try {
-      const updateData: any = { status };
+      const updateData: { status: string; resolved_at?: string; resolution?: string; resolved_by?: string; admin_notes?: string } = { status };
       
       if (status === 'resolved' || status === 'closed') {
         updateData.resolved_at = new Date().toISOString();
@@ -90,7 +118,7 @@ export default function DisputeResolution() {
         description: "Dispute status updated successfully"
       });
 
-      fetchDisputes();
+      void fetchDisputes();
       setSelectedDispute(null);
       setAdminNotes("");
       setResolution("");
@@ -120,7 +148,7 @@ export default function DisputeResolution() {
   };
 
   const getStatusBadge = (status: string) => {
-    const variants: Record<string, any> = {
+    const variants: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = {
       'open': 'default',
       'under_review': 'secondary',
       'escalated': 'destructive',
@@ -153,12 +181,7 @@ export default function DisputeResolution() {
     }
   };
 
-  const filterDisputes = (status: string) => {
-    if (status === 'all') return disputes;
-    return disputes.filter(d => d.status === status);
-  };
-
-  if (loading) {
+  if (list.loading) {
     return (
       <DashboardLayout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}>
           <div className="text-center">
@@ -180,7 +203,7 @@ export default function DisputeResolution() {
           <Card className="p-6">
             <div className="flex items-center justify-between mb-2">
               <Scale className="h-8 w-8 text-yellow-500" />
-              <span className="text-2xl font-bold">{disputes.filter(d => d.status === 'open').length}</span>
+              <span className="text-2xl font-bold">{countLabel('open')}</span>
             </div>
             <p className="text-sm text-muted-foreground">Open Disputes</p>
           </Card>
@@ -188,7 +211,7 @@ export default function DisputeResolution() {
           <Card className="p-6">
             <div className="flex items-center justify-between mb-2">
               <Clock className="h-8 w-8 text-blue-500" />
-              <span className="text-2xl font-bold">{disputes.filter(d => d.status === 'under_review').length}</span>
+              <span className="text-2xl font-bold">{countLabel('under_review')}</span>
             </div>
             <p className="text-sm text-muted-foreground">Under Review</p>
           </Card>
@@ -196,7 +219,7 @@ export default function DisputeResolution() {
           <Card className="p-6">
             <div className="flex items-center justify-between mb-2">
               <AlertTriangle className="h-8 w-8 text-red-500" />
-              <span className="text-2xl font-bold">{disputes.filter(d => d.priority === 'urgent').length}</span>
+              <span className="text-2xl font-bold">{countLabel('urgent')}</span>
             </div>
             <p className="text-sm text-muted-foreground">Urgent</p>
           </Card>
@@ -204,30 +227,40 @@ export default function DisputeResolution() {
           <Card className="p-6">
             <div className="flex items-center justify-between mb-2">
               <CheckCircle className="h-8 w-8 text-green-500" />
-              <span className="text-2xl font-bold">{disputes.filter(d => d.status === 'resolved').length}</span>
+              <span className="text-2xl font-bold">{countLabel('resolved')}</span>
             </div>
             <p className="text-sm text-muted-foreground">Resolved</p>
           </Card>
         </div>
 
-        <Tabs defaultValue="all" className="space-y-6">
+        <Tabs value={tab} onValueChange={setTab} className="space-y-6">
           <TabsList>
-            <TabsTrigger value="all">All ({disputes.length})</TabsTrigger>
-            <TabsTrigger value="open">Open ({disputes.filter(d => d.status === 'open').length})</TabsTrigger>
-            <TabsTrigger value="under_review">Under Review ({disputes.filter(d => d.status === 'under_review').length})</TabsTrigger>
-            <TabsTrigger value="escalated">Escalated ({disputes.filter(d => d.status === 'escalated').length})</TabsTrigger>
-            <TabsTrigger value="resolved">Resolved ({disputes.filter(d => d.status === 'resolved').length})</TabsTrigger>
+            <TabsTrigger value="all">All ({countLabel('all')})</TabsTrigger>
+            <TabsTrigger value="open">Open ({countLabel('open')})</TabsTrigger>
+            <TabsTrigger value="under_review">Under Review ({countLabel('under_review')})</TabsTrigger>
+            <TabsTrigger value="escalated">Escalated ({countLabel('escalated')})</TabsTrigger>
+            <TabsTrigger value="resolved">Resolved ({countLabel('resolved')})</TabsTrigger>
           </TabsList>
 
-          {['all', 'open', 'under_review', 'escalated', 'resolved'].map((status) => (
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <Input placeholder="Search title, description or type..." className="pl-9" value={list.searchInput} onChange={(e) => list.setSearchInput(e.target.value)} />
+          </div>
+
+          {DISPUTE_TABS.filter((status) => status === tab).map((status) => (
             <TabsContent key={status} value={status} className="space-y-4">
-              {filterDisputes(status).length === 0 ? (
+              {list.error ? (
+                <Card className="p-12 text-center space-y-3">
+                  <p className="text-destructive">Could not load disputes: {list.error.message}</p>
+                  <Button variant="outline" onClick={() => list.reload()}>Retry</Button>
+                </Card>
+              ) : list.rows.length === 0 ? (
                 <Card className="p-12 text-center">
                   <Scale className="h-16 w-16 mx-auto mb-4 text-muted-foreground opacity-50" />
                   <p className="text-lg text-muted-foreground">No {status === 'all' ? '' : status.replace('_', ' ')} disputes</p>
                 </Card>
               ) : (
-                filterDisputes(status).map((dispute) => (
+                list.rows.map((dispute) => (
                   <Card key={dispute.id} className="p-6 hover:shadow-lg transition-shadow">
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex items-start gap-4 flex-1">
@@ -301,7 +334,7 @@ export default function DisputeResolution() {
                             </div>
 
                             {/* Evidence */}
-                            {dispute.evidence && (
+                            {dispute.evidence != null && (
                               <div>
                                 <h4 className="font-semibold mb-2 flex items-center gap-2">
                                   <FileText className="h-4 w-4" />
@@ -448,6 +481,9 @@ export default function DisputeResolution() {
                     </div>
                   </Card>
                 ))
+              )}
+              {!list.error && (
+                <AdminPagination page={list.page} pageSize={list.pageSize} total={list.total} rowCount={list.rows.length} hasNext={list.hasNext} fetching={list.fetching} onPageChange={list.setPage} noun="disputes" />
               )}
             </TabsContent>
           ))}

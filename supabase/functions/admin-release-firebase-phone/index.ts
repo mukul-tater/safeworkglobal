@@ -144,6 +144,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
   })
   if (callerRoleError || callerIsAdmin !== true) return json(403, { error: 'Admin access is required.' })
 
+  // Check the scope here, before any cleanup, so a refused deletion leaves nothing half-done.
+  const { data: callerIsSuper, error: callerScopeError } = await admin.rpc('admin_user_has_scope', {
+    p_user_id: caller.id,
+    p_scope: 'super',
+  })
+  if (callerScopeError || callerIsSuper !== true) {
+    return json(403, { error: 'Only a super admin can delete users.' })
+  }
+
   const { data: targetIsAdmin, error: targetRoleError } = await admin.rpc('has_role', {
     _user_id: parsed.data.userId,
     _role: 'admin',

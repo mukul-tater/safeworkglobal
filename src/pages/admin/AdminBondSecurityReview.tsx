@@ -130,6 +130,7 @@ export default function AdminBondSecurityReview({
       <Textarea
         rows={2}
         placeholder="Reason for rejection / resubmission (required)"
+        aria-label="Rejection or resubmission reason"
         value={reason}
         onChange={(e) => setReason(e.target.value)}
       />
@@ -144,16 +145,18 @@ export default function AdminBondSecurityReview({
         <Button
           size="sm"
           variant="outline"
-          disabled={busy}
-          onClick={() => void run(() => reviewBondSecurity(userId, 'reject', reason), 'Rejected — resubmission required')}
+          disabled={busy || !reason.trim()}
+          title={reason.trim() ? undefined : 'Enter a reason first'}
+          onClick={() => void run(() => reviewBondSecurity(userId, 'reject', reason.trim()), 'Rejected — resubmission required')}
         >
           Reject
         </Button>
         <Button
           size="sm"
           variant="outline"
-          disabled={busy}
-          onClick={() => void run(() => reviewBondSecurity(userId, 'resubmission', reason), 'Resubmission requested')}
+          disabled={busy || !reason.trim()}
+          title={reason.trim() ? undefined : 'Enter a reason first'}
+          onClick={() => void run(() => reviewBondSecurity(userId, 'resubmission', reason.trim()), 'Resubmission requested')}
         >
           Request Resubmission
         </Button>

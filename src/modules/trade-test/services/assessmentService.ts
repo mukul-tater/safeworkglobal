@@ -296,14 +296,22 @@ export async function listWorkersNeedingAllocation(): Promise<
     phone: string | null;
   }>
 > {
-  const { data, error } = await supabase
-    .from('worker_verification')
-    .select('id, user_id, primary_skill, state, assessment_id, trade_test_status')
-    .eq('stage', 'trade_test')
-    .order('updated_at', { ascending: false });
-  if (error) throw new Error(error.message);
-
-  const rows = (data || []) as any[];
+  // Read every trade-test-stage row in pages: a single request stops at the API row cap.
+  type StageRow = { id: string; user_id: string; primary_skill: string | null; state: string | null; assessment_id: string | null };
+  const rows: StageRow[] = [];
+  for (;;) {
+    const { data, error } = await supabase
+      .from('worker_verification')
+      .select('id, user_id, primary_skill, state, assessment_id, trade_test_status')
+      .eq('stage', 'trade_test')
+      .order('updated_at', { ascending: false })
+      .order('id')
+      .range(rows.length, rows.length + 499);
+    if (error) throw new Error(error.message);
+    if (!data?.length) break;
+    rows.push(...(data as StageRow[]));
+    if (data.length < 500) break;
+  }
   const openStatuses = new Set([
     'allocated',
     'accepted',
@@ -315,14 +323,16 @@ export async function listWorkersNeedingAllocation(): Promise<
     'under_review',
   ]);
 
-  const assessmentIds = rows.map((r) => r.assessment_id).filter(Boolean);
-  let assessmentMap = new Map<string, any>();
-  if (assessmentIds.length) {
-    const { data: assessments } = await supabase
+  const assessmentIds = rows.map((r) => r.assessment_id).filter((id): id is string => Boolean(id));
+  const assessmentMap = new Map<string, { id: string; status: string; outcome: string | null }>();
+  // Chunked so long id lists stay within URL limits.
+  for (let i = 0; i < assessmentIds.length; i += 200) {
+    const { data: assessments, error: aError } = await supabase
       .from('assessments')
       .select('id, status, outcome')
-      .in('id', assessmentIds);
-    assessmentMap = new Map((assessments || []).map((a: any) => [a.id, a]));
+      .in('id', assessmentIds.slice(i, i + 200));
+    if (aError) throw new Error(aError.message);
+    for (const a of assessments || []) assessmentMap.set(a.id, a);
   }
 
   const need = rows.filter((r) => {
@@ -463,7 +473,27 @@ export async function listAdminAssessments(
   filter?: 'inbox' | 'today' | 'active' | 'history',
   workerId?: string,
 ): Promise<AssessmentRow[]> {
-  let q = supabase.from('assessments').select('*');
+  const { rows } = await listAdminAssessmentsPage({ filter, workerId });
+  return rows;
+}
+
+/**
+ * Admin — one page of assessments with an exact total. Without `range` all rows
+ * are returned in one request (callers listing everything should pass a range).
+ * `search` matches worker name / phone / email, booking reference or assessor.
+ */
+export async function listAdminAssessmentsPage({
+  filter,
+  workerId,
+  range,
+  search,
+}: {
+  filter?: 'inbox' | 'today' | 'active' | 'history';
+  workerId?: string;
+  range?: { from: number; to: number };
+  search?: string;
+}): Promise<{ rows: AssessmentRow[]; total: number | null }> {
+  let q = supabase.from('assessments').select('*', { count: 'exact' });
   if (workerId) q = q.eq('worker_id', workerId);
   if (filter === 'inbox') q = q.eq('status', 'allocated');
   else if (filter === 'today') {
@@ -484,10 +514,24 @@ export async function listAdminAssessments(
   } else if (filter === 'history') {
     q = q.in('status', ['completed', 'under_review', 'centre_rejected', 'retest']);
   }
-  q = q.order('scheduled_at', { ascending: filter !== 'history' });
-  const { data, error } = await q;
+  const term = search?.trim();
+  if (term) {
+    const safe = term.replace(/[\\%_]/g, (c) => `\\${c}`).replace(/[,()]/g, ' ');
+    const { data: people, error: peopleError } = await supabase
+      .from('profiles')
+      .select('id')
+      .or(`full_name.ilike.%${safe}%,phone.ilike.%${safe}%,email.ilike.%${safe}%`)
+      .limit(200);
+    if (peopleError) throw new Error(peopleError.message);
+    const clauses = [`booking_reference.ilike.%${safe}%`, `assessor_name.ilike.%${safe}%`];
+    if (people?.length) clauses.push(`worker_id.in.(${people.map((p) => p.id).join(',')})`);
+    q = q.or(clauses.join(','));
+  }
+  q = q.order('scheduled_at', { ascending: filter !== 'history' }).order('id');
+  if (range) q = q.range(range.from, range.to);
+  const { data, error, count } = await q;
   if (error) throw new Error(error.message);
-  return enrichAssessments((data || []) as AssessmentRow[]);
+  return { rows: await enrichAssessments((data || []) as AssessmentRow[]), total: count };
 }
 
 export async function getAssessment(id: string): Promise<AssessmentRow | null> {
@@ -1049,13 +1093,24 @@ export async function submitCentreAssessment(assessmentId: string): Promise<Asse
 }
 
 export async function listAssessmentsForQualityReview(): Promise<AssessmentRow[]> {
-  const { data, error } = await supabase
+  const { rows } = await listAssessmentsForQualityReviewPage();
+  return rows;
+}
+
+/** One page of the admin quality-review queue (oldest submission first) with an exact total. */
+export async function listAssessmentsForQualityReviewPage(
+  range?: { from: number; to: number },
+): Promise<{ rows: AssessmentRow[]; total: number | null }> {
+  let q = supabase
     .from('assessments')
-    .select('*')
+    .select('*', { count: 'exact' })
     .in('status', ['centre_submitted', 'under_review'])
-    .order('centre_submitted_at', { ascending: true });
+    .order('centre_submitted_at', { ascending: true })
+    .order('id');
+  if (range) q = q.range(range.from, range.to);
+  const { data, error, count } = await q;
   if (error) throw new Error(error.message);
-  return enrichAssessments((data || []) as AssessmentRow[]);
+  return { rows: await enrichAssessments((data || []) as AssessmentRow[]), total: count };
 }
 
 /** Admin quality review — syncs worker_verification. */

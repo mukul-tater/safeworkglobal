@@ -10,7 +10,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from 'sonner';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 
-const sb = supabase as any;
 type Lsp = { id: string; code: string; name: string };
 type Member = { user_id: string; email: string; full_name: string | null; created_at: string };
 type Rule = { event_type: 'worker_registered' | 'worker_placed'; amount: number; enabled: boolean };
@@ -30,10 +29,11 @@ export default function AdminLspPortal() {
   const [settleTo, setSettleTo] = useState('');
   const [paymentReference, setPaymentReference] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     void (async () => {
-      const { data, error } = await sb.from('lsp_partners').select('id,code,name').order('name');
+      const { data, error } = await supabase.from('lsp_partners').select('id,code,name').order('name').order('id');
       if (error) toast.error(error.message);
       const rows = (data ?? []) as Lsp[];
       setLsps(rows);
@@ -44,25 +44,29 @@ export default function AdminLspPortal() {
   const load = useCallback(async () => {
     if (!lspId) return;
     setLoading(true);
+    setLoadError(null);
     const [{ data: memberRows, error: memberError }, { data: ruleRows, error: ruleError }] = await Promise.all([
-      sb.from('lsp_portal_members').select('user_id,created_at').eq('lsp_id', lspId),
-      sb.from('lsp_payout_rules').select('event_type,amount,enabled').eq('lsp_id', lspId),
+      supabase.from('lsp_portal_members').select('user_id,created_at').eq('lsp_id', lspId).order('created_at'),
+      supabase.from('lsp_payout_rules').select('event_type,amount,enabled').eq('lsp_id', lspId),
     ]);
-    if (memberError) toast.error(memberError.message);
-    if (ruleError) toast.error(ruleError.message);
-    const ids = (memberRows ?? []).map((row: any) => row.user_id);
+    if (memberError || ruleError) {
+      setLoadError((memberError ?? ruleError)?.message ?? 'Could not load portal settings');
+      setLoading(false);
+      return;
+    }
+    const ids = (memberRows ?? []).map((row) => row.user_id);
     const { data: profiles } = ids.length
-      ? await sb.from('profiles').select('id,email,full_name').in('id', ids)
-      : { data: [] };
-    const profileMap = new Map<string, { email?: string | null; full_name?: string | null }>((profiles ?? []).map((profile: any) => [profile.id, profile]));
-    setMembers((memberRows ?? []).map((row: any) => ({
+      ? await supabase.from('profiles').select('id,email,full_name').in('id', ids)
+      : { data: [] as { id: string; email: string | null; full_name: string | null }[] };
+    const profileMap = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
+    setMembers((memberRows ?? []).map((row) => ({
       user_id: row.user_id,
       created_at: row.created_at,
       email: profileMap.get(row.user_id)?.email ?? '(email unavailable)',
       full_name: profileMap.get(row.user_id)?.full_name ?? null,
     })));
     const nextRules: Record<string, Rule> = {};
-    for (const row of ruleRows ?? []) nextRules[row.event_type] = row;
+    for (const row of ruleRows ?? []) nextRules[row.event_type] = row as Rule;
     for (const event_type of Object.keys(EVENT_LABELS) as Rule['event_type'][]) {
       nextRules[event_type] ??= { event_type, amount: 0, enabled: false };
     }
@@ -74,9 +78,10 @@ export default function AdminLspPortal() {
 
   const addMember = async (event: React.FormEvent) => {
     event.preventDefault();
-    const { data, error } = await sb.rpc('admin_grant_lsp_portal_access', { p_lsp_id: lspId, p_email: email.trim() });
+    const { data, error } = await supabase.rpc('admin_grant_lsp_portal_access', { p_lsp_id: lspId, p_email: email.trim() });
     if (error) return toast.error(error.message);
-    if (!data?.ok) return toast.error(data?.reason === 'user_not_found' ? 'Create the user account first, then grant portal access.' : 'Could not grant portal access.');
+    const grant = data as { ok?: boolean; reason?: string } | null;
+    if (!grant?.ok) return toast.error(grant?.reason === 'user_not_found' ? 'Create the user account first, then grant portal access.' : 'Could not grant portal access.');
     toast.success('LSP portal access granted');
     setEmail('');
     void load();
@@ -86,7 +91,7 @@ export default function AdminLspPortal() {
     const rule = rules[eventType];
     const amount = Number(rule?.amount);
     if (!Number.isFinite(amount) || amount < 0) return toast.error('Enter a valid non-negative amount.');
-    const { error } = await sb.rpc('admin_set_lsp_payout_rule', {
+    const { error } = await supabase.rpc('admin_set_lsp_payout_rule', {
       p_lsp_id: lspId,
       p_event_type: eventType,
       p_amount: amount,
@@ -98,7 +103,7 @@ export default function AdminLspPortal() {
   };
 
   const revoke = async (userId: string) => {
-    const { error } = await sb.rpc('admin_revoke_lsp_portal_access', { p_lsp_id: lspId, p_user_id: userId });
+    const { error } = await supabase.rpc('admin_revoke_lsp_portal_access', { p_lsp_id: lspId, p_user_id: userId });
     if (error) return toast.error(error.message);
     toast.success('Portal access revoked');
     void load();
@@ -106,7 +111,7 @@ export default function AdminLspPortal() {
 
   const markPeriodPaid = async () => {
     if (!settleFrom || !settleTo || settleFrom >= settleTo) return toast.error('Choose a valid settlement period.');
-    const { data, error } = await sb.rpc('admin_mark_lsp_period_paid', {
+    const { data, error } = await supabase.rpc('admin_mark_lsp_period_paid', {
       p_lsp_id: lspId,
       p_from: `${settleFrom}T00:00:00+05:30`,
       p_to: `${settleTo}T00:00:00+05:30`,
@@ -131,7 +136,15 @@ export default function AdminLspPortal() {
             <SelectContent>{lsps.map((lsp) => <SelectItem key={lsp.id} value={lsp.id}>{lsp.name} ({lsp.code})</SelectItem>)}</SelectContent>
           </Select>
         </div>
-        {lspId && <>
+        {lspId && loadError && (
+          <Card>
+            <CardContent className="space-y-3 p-6 text-center">
+              <p className="text-sm text-destructive">Could not load this LSP&apos;s portal settings: {loadError}</p>
+              <Button size="sm" variant="outline" onClick={() => void load()}>Retry</Button>
+            </CardContent>
+          </Card>
+        )}
+        {lspId && !loadError && <>
           <Card>
             <CardHeader><CardTitle>Portal accounts</CardTitle></CardHeader>
             <CardContent className="space-y-4">

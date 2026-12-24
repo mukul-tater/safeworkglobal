@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { adminNavGroups, adminProfileMenu } from '@/config/adminNav';
@@ -8,105 +9,106 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Loader2, IndianRupee, Users, Store, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
+import { loadEmitraMetrics } from '@/lib/adminAnalytics';
+import { AdminAnalyticsError } from '@/components/admin/AdminAnalyticsError';
 
 function inr(n: number) { return `₹${Number(n || 0).toLocaleString('en-IN')}`; }
 
+
 export default function AdminEmitraAnalytics() {
-  const [loading, setLoading] = useState(true);
-  const [m, setM] = useState<any>({});
-  const [reward, setReward] = useState('1000');
+  const metrics = useQuery({ queryKey: ['admin-emitra-metrics'], queryFn: loadEmitraMetrics });
+  const rewardConfig = useQuery({
+    queryKey: ['admin-partner-reward-config'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('partner_reward_config').select('placement_reward_amount').eq('id', true).maybeSingle();
+      if (error) throw new Error(error.message);
+      return data;
+    },
+  });
+  const [reward, setReward] = useState('');
   const [savingCfg, setSavingCfg] = useState(false);
 
-  const load = async () => {
-    setLoading(true);
-    const sb: any = supabase;
-    const [partners, workers, rewards, withdraw, cfg] = await Promise.all([
-      sb.from('partner_profiles').select('status'),
-      sb.from('worker_profiles').select('review_status, source_type'),
-      sb.from('reward_transactions').select('amount, status'),
-      sb.from('withdrawal_requests').select('amount, status'),
-      sb.from('partner_reward_config').select('placement_reward_amount').eq('id', true).maybeSingle(),
-    ]);
-    const ps = partners.data || [];
-    const ws = (workers.data || []).filter((w: any) => w.source_type === 'emitra');
-    const rs = rewards.data || [];
-    const wd = withdraw.data || [];
-    setM({
-      totalPartners: ps.length,
-      pendingPartners: ps.filter((p: any) => p.status === 'applied' || p.status === 'under_review').length,
-      approvedPartners: ps.filter((p: any) => p.status === 'approved' || p.status === 'active').length,
-      rejectedPartners: ps.filter((p: any) => p.status === 'rejected').length,
-      workersOnboarded: ws.length,
-      workersPending: ws.filter((w: any) => w.review_status === 'pending').length,
-      workersApproved: ws.filter((w: any) => w.review_status === 'approved').length,
-      workersRejected: ws.filter((w: any) => w.review_status === 'rejected').length,
-      totalRewards: rs.reduce((s: number, r: any) => s + Number(r.amount), 0),
-      paidOut: wd.filter((w: any) => w.status === 'paid').reduce((s: number, r: any) => s + Number(r.amount), 0),
-      pendingWithdraw: wd.filter((w: any) => w.status === 'pending').reduce((s: number, r: any) => s + Number(r.amount), 0),
-      outstanding: rs.filter((r: any) => r.status === 'available').reduce((s: number, r: any) => s + Number(r.amount), 0),
-    });
-    if (cfg.data?.placement_reward_amount) setReward(String(cfg.data.placement_reward_amount));
-    setLoading(false);
-  };
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    if (rewardConfig.data?.placement_reward_amount != null) setReward(String(rewardConfig.data.placement_reward_amount));
+  }, [rewardConfig.data]);
 
   const saveCfg = async () => {
+    const amount = Number(reward);
+    if (!reward.trim() || !Number.isFinite(amount) || amount < 0) {
+      toast.error('Enter a valid reward amount');
+      return;
+    }
     setSavingCfg(true);
     try {
-      const { error } = await (supabase as any).from('partner_reward_config')
-        .update({ placement_reward_amount: Number(reward), updated_at: new Date().toISOString() })
+      const { error } = await supabase.from('partner_reward_config')
+        .update({ placement_reward_amount: amount, updated_at: new Date().toISOString() })
         .eq('id', true);
-      if (error) throw error;
+      if (error) throw new Error(error.message);
       toast.success('Reward updated');
-    } catch (e: any) { toast.error(e?.message || 'Failed'); }
+      void rewardConfig.refetch();
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Failed'); }
     finally { setSavingCfg(false); }
   };
 
-  if (loading) return (
-    <DashboardLayout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}>
-      <div className="py-20 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>
-    </DashboardLayout>
-  );
+  const m = metrics.data;
 
   return (
     <DashboardLayout navGroups={adminNavGroups} portalLabel="Admin Panel" portalName="Admin Panel" profileMenuItems={adminProfileMenu}>
       <h1 className="text-2xl md:text-3xl font-bold mb-2">eMitra Analytics</h1>
       <p className="text-sm text-muted-foreground mb-5">Partner, worker, and reward metrics across the eMitra network.</p>
 
-      <Section title="Partner Metrics" icon={<Store className="h-5 w-5" />}>
-        <Stat label="Total Partners" value={m.totalPartners} />
-        <Stat label="Pending" value={m.pendingPartners} />
-        <Stat label="Approved" value={m.approvedPartners} />
-        <Stat label="Rejected" value={m.rejectedPartners} />
-      </Section>
-      <Section title="Worker Metrics" icon={<Users className="h-5 w-5" />}>
-        <Stat label="Onboarded via eMitra" value={m.workersOnboarded} />
-        <Stat label="Pending Review" value={m.workersPending} />
-        <Stat label="Approved" value={m.workersApproved} />
-        <Stat label="Rejected" value={m.workersRejected} />
-      </Section>
-      <Section title="Reward Metrics" icon={<IndianRupee className="h-5 w-5" />}>
-        <Stat label="Total Generated" value={inr(m.totalRewards)} />
-        <Stat label="Total Paid" value={inr(m.paidOut)} />
-        <Stat label="Pending Withdrawals" value={inr(m.pendingWithdraw)} />
-        <Stat label="Outstanding" value={inr(m.outstanding)} />
-      </Section>
+      {metrics.isPending ? (
+        <div className="py-20 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>
+      ) : metrics.isError || !m ? (
+        <AdminAnalyticsError error={metrics.error} onRetry={() => void metrics.refetch()} retrying={metrics.isFetching} />
+      ) : (
+        <>
+          <Section title="Partner Metrics" icon={<Store className="h-5 w-5" />}>
+            <Stat label="Total Partners" value={m.partners.total} />
+            <Stat label="Pending" value={m.partners.pending} />
+            <Stat label="Approved" value={m.partners.approved} />
+            <Stat label="Suspended" value={m.partners.suspended} />
+            <Stat label="Rejected" value={m.partners.rejected} />
+          </Section>
+          <Section title="Worker Metrics" icon={<Users className="h-5 w-5" />}>
+            <Stat label="Onboarded via eMitra" value={m.workers.total} />
+            <Stat label="Pending Review" value={m.workers.pending} />
+            <Stat label="Approved" value={m.workers.approved} />
+            <Stat label="Rejected" value={m.workers.rejected} />
+          </Section>
+          <Section title="Reward Metrics" icon={<IndianRupee className="h-5 w-5" />}>
+            <Stat label="Total Generated" value={inr(m.rewards.generated)} />
+            <Stat label="Total Paid" value={inr(m.withdrawals.paid)} />
+            <Stat label="Pending Withdrawals" value={inr(m.withdrawals.pending)} />
+            <Stat label="Outstanding" value={inr(m.rewards.outstanding)} />
+          </Section>
+        </>
+      )}
 
       <Card className="p-5 mt-6">
         <div className="flex items-center gap-2 mb-3"><Wallet className="h-5 w-5" /><h2 className="font-semibold">Reward Configuration</h2></div>
-        <div className="flex items-end gap-3 flex-wrap">
-          <div className="space-y-1.5">
-            <Label>Reward per successful placement (₹)</Label>
-            <Input type="number" value={reward} onChange={e => setReward(e.target.value)} className="w-48" />
+        {rewardConfig.isError ? (
+          <AdminAnalyticsError
+            title="Reward configuration could not be loaded"
+            error={rewardConfig.error}
+            onRetry={() => void rewardConfig.refetch()}
+            retrying={rewardConfig.isFetching}
+          />
+        ) : (
+          <div className="flex items-end gap-3 flex-wrap">
+            <div className="space-y-1.5">
+              <Label>Reward per successful placement (₹)</Label>
+              <Input type="number" min={0} value={reward} onChange={e => setReward(e.target.value)} className="w-48" disabled={rewardConfig.isPending} />
+            </div>
+            <Button onClick={saveCfg} disabled={savingCfg || rewardConfig.isPending}>{savingCfg && <Loader2 className="h-4 w-4 animate-spin mr-1" />}Save</Button>
           </div>
-          <Button onClick={saveCfg} disabled={savingCfg}>{savingCfg && <Loader2 className="h-4 w-4 animate-spin mr-1" />}Save</Button>
-        </div>
+        )}
       </Card>
     </DashboardLayout>
   );
 }
 
-function Section({ title, icon, children }: any) {
+function Section({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
   return (
     <div className="mb-5">
       <div className="flex items-center gap-2 mb-2 text-sm font-semibold">{icon}{title}</div>
@@ -114,6 +116,6 @@ function Section({ title, icon, children }: any) {
     </div>
   );
 }
-function Stat({ label, value }: { label: string; value: any }) {
-  return <Card className="p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="text-xl font-bold mt-1">{value ?? 0}</p></Card>;
+function Stat({ label, value }: { label: string; value: ReactNode }) {
+  return <Card className="p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="text-xl font-bold mt-1">{value}</p></Card>;
 }

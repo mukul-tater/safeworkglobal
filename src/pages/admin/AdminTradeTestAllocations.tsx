@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import AdminPagination from '@/components/admin/AdminPagination';
+import { useAdminPagedList } from '@/hooks/useAdminPagedList';
 import { Link } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { adminNavGroups, adminProfileMenu } from '@/config/adminNav';
@@ -12,7 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { Loader2, CheckCircle2, XCircle, AlertTriangle, ChevronDown } from 'lucide-react';
+import { Loader2, CheckCircle2, XCircle, AlertTriangle, ChevronDown, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { TRADE_TEST_REPORTING_WINDOW } from '@/data/tradeTestCenters';
 import { getJourneyRules } from '@/lib/journeyRules';
@@ -24,7 +26,7 @@ import {
   getAssessmentScores,
   getTradeTestAssignmentMode,
   listAssessmentMedia,
-  listAssessmentsForQualityReview,
+  listAssessmentsForQualityReviewPage,
   adminLinkCenterPartner,
   listSsvnPartners,
   listTradeTestCenters,
@@ -38,6 +40,7 @@ import type { AssessmentOutcome, AssessmentRow, AssessmentScoresRow, TradeTestCe
 import { SOP_SCORE_FIELDS } from '@/modules/trade-test/types';
 
 type Tab = 'allocate' | 'review';
+const WORKER_PAGE_SIZE = 25;
 
 type CenterDraft = {
   address: string;
@@ -80,7 +83,9 @@ export default function AdminTradeTestAllocations() {
   const [workers, setWorkers] = useState<Awaited<ReturnType<typeof listWorkersNeedingAllocation>>>([]);
   const [centers, setCenters] = useState<TradeTestCenterRow[]>([]);
   const [partners, setPartners] = useState<Awaited<ReturnType<typeof listSsvnPartners>>>([]);
-  const [reviewRows, setReviewRows] = useState<AssessmentRow[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [workerSearch, setWorkerSearch] = useState('');
+  const [workerPage, setWorkerPage] = useState(0);
   const [centerByWorker, setCenterByWorker] = useState<Record<string, string>>({});
   const [partnerByWorker, setPartnerByWorker] = useState<Record<string, string>>({});
   const [dateByWorker, setDateByWorker] = useState<Record<string, string>>({});
@@ -95,14 +100,21 @@ export default function AdminTradeTestAllocations() {
   const [reviewScores, setReviewScores] = useState<AssessmentScoresRow | null>(null);
   const [mediaLinks, setMediaLinks] = useState<Array<{ label: string; url: string }>>([]);
 
+  // Quality review queue: paged on the server.
+  const review = useAdminPagedList<AssessmentRow>({
+    key: 'trade-test-quality-review',
+    fetchPage: ({ from, to }) => listAssessmentsForQualityReviewPage({ from, to }),
+  });
+  const reviewRows = review.rows;
+
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const [w, c, p, r, mode] = await Promise.all([
+      const [w, c, p, mode] = await Promise.all([
         listWorkersNeedingAllocation(),
         listTradeTestCenters(true),
         listSsvnPartners(),
-        listAssessmentsForQualityReview(),
         getTradeTestAssignmentMode(),
       ]);
       setAssignmentMode(mode);
@@ -116,7 +128,6 @@ export default function AdminTradeTestAllocations() {
         return next;
       });
       setPartners(p);
-      setReviewRows(r);
 
       const nextCenter: Record<string, string> = {};
       const nextDate: Record<string, string> = {};
@@ -135,11 +146,29 @@ export default function AdminTradeTestAllocations() {
       setCenterByWorker((prev) => ({ ...nextCenter, ...prev }));
       setDateByWorker((prev) => ({ ...nextDate, ...prev }));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Failed to load');
+      setLoadError(e instanceof Error ? e.message : 'Failed to load');
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const refreshAll = () => {
+    void review.reload();
+    return load();
+  };
+
+  // The allocation queue depends on each worker's latest assessment status, so it is
+  // read completely (in pages) and searched / paged here.
+  const filteredWorkers = useMemo(() => {
+    const q = workerSearch.trim().toLowerCase();
+    if (!q) return workers;
+    return workers.filter((w) =>
+      [w.full_name, w.phone, w.primary_skill, w.state].some((v) => (v || '').toLowerCase().includes(q)),
+    );
+  }, [workers, workerSearch]);
+  const workerPageCount = Math.max(1, Math.ceil(filteredWorkers.length / WORKER_PAGE_SIZE));
+  const safeWorkerPage = Math.min(workerPage, workerPageCount - 1);
+  const pagedWorkers = filteredWorkers.slice(safeWorkerPage * WORKER_PAGE_SIZE, (safeWorkerPage + 1) * WORKER_PAGE_SIZE);
 
   useEffect(() => {
     void load();
@@ -198,7 +227,7 @@ export default function AdminTradeTestAllocations() {
       });
       await adminLinkCenterPartner(centerId, draft.partner_id || null);
       toast.success('Centre details saved — workers will see this address');
-      await load();
+      await refreshAll();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not save centre');
     } finally {
@@ -243,7 +272,7 @@ export default function AdminTradeTestAllocations() {
           ? 'Allocated — open Conduct trade tests to run it'
           : 'Candidate allocated — waiting for centre accept',
       );
-      await load();
+      await refreshAll();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Allocate failed');
     } finally {
@@ -261,7 +290,7 @@ export default function AdminTradeTestAllocations() {
       });
       toast.success(`Marked ${outcome.replace('_', ' ')}`);
       setSelectedReview(null);
-      await load();
+      await refreshAll();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Review failed');
     } finally {
@@ -333,11 +362,18 @@ export default function AdminTradeTestAllocations() {
         <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
           <TabsList>
             <TabsTrigger value="allocate">Allocate ({workers.length})</TabsTrigger>
-            <TabsTrigger value="review">Quality review ({reviewRows.length})</TabsTrigger>
+            <TabsTrigger value="review">Quality review ({review.total ?? reviewRows.length})</TabsTrigger>
           </TabsList>
         </Tabs>
 
-        {loading ? (
+        {tab === 'allocate' && loadError ? (
+          <Card>
+            <CardContent className="p-8 text-center space-y-3">
+              <p className="text-sm text-destructive">Could not load the allocation queue: {loadError}</p>
+              <Button size="sm" variant="outline" onClick={() => void load()}>Retry</Button>
+            </CardContent>
+          </Card>
+        ) : tab === 'allocate' && loading ? (
           <div className="flex items-center gap-2 text-muted-foreground py-12">
             <Loader2 className="h-4 w-4 animate-spin" /> Loading…
           </div>
@@ -524,14 +560,24 @@ export default function AdminTradeTestAllocations() {
                 </CardContent>
               </Card>
             )}
-            {workers.length === 0 ? (
+            <div className="relative max-w-sm">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input
+                className="pl-9"
+                placeholder="Search name, phone, trade or state"
+                aria-label="Search workers waiting for allocation"
+                value={workerSearch}
+                onChange={(e) => { setWorkerSearch(e.target.value); setWorkerPage(0); }}
+              />
+            </div>
+            {filteredWorkers.length === 0 ? (
               <Card>
                 <CardContent className="p-8 text-center text-muted-foreground text-sm">
-                  No workers waiting for trade test allocation.
+                  {workers.length === 0 ? 'No workers waiting for trade test allocation.' : 'No workers match this search.'}
                 </CardContent>
               </Card>
             ) : (
-              workers.map((w) => (
+              pagedWorkers.map((w) => (
                 <Card key={w.user_id}>
                   <CardContent className="p-4 space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -640,6 +686,15 @@ export default function AdminTradeTestAllocations() {
                 </Card>
               ))
             )}
+            <AdminPagination
+              page={safeWorkerPage}
+              pageSize={WORKER_PAGE_SIZE}
+              total={filteredWorkers.length}
+              rowCount={pagedWorkers.length}
+              hasNext={safeWorkerPage + 1 < workerPageCount}
+              onPageChange={setWorkerPage}
+              noun="workers"
+            />
             {partners.length === 0 && (
               <p className="text-xs text-muted-foreground">
                 No approved SSVN partners yet. Choose <strong>Admin will conduct</strong> when allocating, then run the test from Conduct trade tests.
@@ -648,7 +703,18 @@ export default function AdminTradeTestAllocations() {
           </div>
         ) : (
           <div className="space-y-3">
-            {reviewRows.length === 0 ? (
+            {review.error ? (
+              <Card>
+                <CardContent className="p-8 text-center space-y-3">
+                  <p className="text-sm text-destructive">Could not load the review queue: {review.error.message}</p>
+                  <Button size="sm" variant="outline" onClick={() => void review.reload()}>Retry</Button>
+                </CardContent>
+              </Card>
+            ) : review.loading ? (
+              <div className="flex items-center gap-2 text-muted-foreground py-12">
+                <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+              </div>
+            ) : reviewRows.length === 0 ? (
               <Card>
                 <CardContent className="p-8 text-center text-muted-foreground text-sm">
                   No centre submissions waiting for quality review.
@@ -685,7 +751,7 @@ export default function AdminTradeTestAllocations() {
                             {SOP_SCORE_FIELDS.map((f) => (
                               <div key={f.key} className="rounded border bg-background px-2 py-1.5">
                                 <p className="text-muted-foreground">{f.label}</p>
-                                <p className="font-semibold">{(reviewScores as any)[f.key]}</p>
+                                <p className="font-semibold">{String((reviewScores as unknown as Record<string, unknown>)[f.key] ?? '—')}</p>
                               </div>
                             ))}
                             <div className="rounded border bg-background px-2 py-1.5 col-span-2">
@@ -754,6 +820,18 @@ export default function AdminTradeTestAllocations() {
                   </CardContent>
                 </Card>
               ))
+            )}
+            {!review.error && (
+              <AdminPagination
+                page={review.page}
+                pageSize={review.pageSize}
+                total={review.total}
+                rowCount={reviewRows.length}
+                hasNext={review.hasNext}
+                fetching={review.fetching}
+                onPageChange={review.setPage}
+                noun="submissions"
+              />
             )}
           </div>
         )}
