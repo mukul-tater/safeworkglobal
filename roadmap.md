@@ -108,3 +108,7 @@
 - [x] Require missing 1StopAksh partner mobile once, preserve genuine operator names and existing auth; signed-in checks covered invalid/duplicate/save failure, reload, generic dashboard and direct Add Worker, plus unverified contact preservation.
 - [x] Enrich onboarding admin emails after committed worker attribution, without replaying old accounts; deployed email-onboarding, lsp-sso and phone-verified-account. One controlled partner-created worker email was sent to mukultater@safeworkglobal.com; account idempotency prevented another dispatch on role changes.
 - [x] Verify rules, secure access, browser behavior and email delivery: 27 rule tests + 3 read-only integration tests passed; live admin/partner desktop/mobile checks, report-error retry, service-only creation and anonymous/non-admin denial verified. Independent review found no critical/high issues. Temporary fixtures removed. Real 1StopAksh provider launch and end-to-end Firebase SMS signup were not replayed; inbox receipt is not observable from send logs. Screen changes await publishing.
+
+## Test eMitra Partner for Production
+- [x] Create a live test eMitra partner login (Test E-Mitra Centre, mobile 9999900002) approved and linked to the 1StopAksh centre with no contact mobile saved.
+- [x] Verify sign-in, mandatory mobile popup, invalid/duplicate rejection, save success and reload persistence in the browser; contact mobile reset to empty afterwards.
