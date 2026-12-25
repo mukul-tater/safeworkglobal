@@ -5,6 +5,8 @@ import { z } from 'npm:zod@3.25.76'
 import { sendTemplateEmail } from '../_shared/transactional-email-templates/send-email.ts'
 import { isNewOnboardingAccount, onboardingRole, onboardingUserEmail, onboardingDestination, ONBOARDING_ADMIN_EMAIL } from '../_shared/onboardingEmail.ts'
 
+import { onboardingWorkerSource, workerOnboardingMessage, genuinePartnerName } from '../_shared/partnerIdentity.ts'
+
 const Input = z.object({ user_id: z.string().uuid() }).strict()
 function response(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
@@ -34,8 +36,33 @@ Deno.serve(async (req: Request) => {
     const role = roles?.map(row => onboardingRole(row.role)).find(value => value !== null)
     if (!role) return response({ skipped: 'unsupported_role' })
 
+    let worker: { source_type?: string | null; source_partner_id?: string | null; added_by_org_id?: string | null } | null = null
+    let partner: Record<string, unknown> | null = null
+    if (role === 'worker') {
+      const { data, error } = await client.from('worker_profiles').select('source_type,source_partner_id,added_by_org_id').eq('user_id',profile.id).maybeSingle()
+      if (error) throw new Error('Worker source lookup unavailable')
+      worker = data
+      if (worker?.source_partner_id) {
+        const { data: centre, error: centreError } = await client.from('partner_profiles').select('user_id,owner_name,center_name,agency_name,partner_code,emitra_id,mobile').eq('id',worker.source_partner_id).maybeSingle()
+        if (centreError) throw new Error('Partner source lookup unavailable')
+        if (centre) {
+          const { data: account, error: accountError } = await client.from('profiles').select('full_name').eq('id',centre.user_id).maybeSingle()
+          if (accountError) throw new Error('Partner name lookup unavailable')
+          partner = { name: genuinePartnerName(centre.owner_name) || genuinePartnerName(account?.full_name), centre: centre.center_name || centre.agency_name, code: centre.partner_code, emitraId: centre.emitra_id, mobile: centre.mobile }
+        }
+      } else if (worker?.added_by_org_id) {
+        const { data: org, error: orgError } = await client.from('partners').select('user_id,partner_code').eq('id',worker.added_by_org_id).maybeSingle()
+        if (orgError) throw new Error('Partner source lookup unavailable')
+        if (org) {
+          const { data: account,error: accountError } = await client.from('profiles').select('full_name,phone').eq('id',org.user_id).maybeSingle()
+          if (accountError) throw new Error('Partner name lookup unavailable')
+          partner = { name: genuinePartnerName(account?.full_name),code: org.partner_code,mobile: account?.phone }
+        }
+      }
+    }
+    const source = onboardingWorkerSource(worker)
     const email = onboardingUserEmail(profile.email)
-    const data = { name: profile.full_name, role, email, phone: profile.phone, createdAt: profile.created_at, dashboardUrl: onboardingDestination(role) }
+    const data = { name: profile.full_name, role, email, phone: profile.phone, createdAt: profile.created_at, dashboardUrl: onboardingDestination(role), workerId: profile.id, source: role === 'worker' ? source : undefined, registrationMessage: role === 'worker' ? workerOnboardingMessage(source, worker?.source_type === 'emitra') : undefined, partner }
     // Both are single-recipient, account-specific notices, never a mailing list.
     // All retries use the account ID so role additions cannot resend welcomes.
     const results = await Promise.allSettled([

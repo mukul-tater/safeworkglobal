@@ -13,6 +13,7 @@ import {
 import { emitraNavGroups, emitraProfileMenu } from '../config/emitraNav';
 import ComplianceGate from '../components/ComplianceGate';
 import PartnerTierBadge from '../components/PartnerTierBadge';
+import { partnerDisplayName } from '@/lib/partnerContact';
 import { emitraLaunchDestination } from '@/modules/lsp/services/emitraLaunchDestination';
 import { resolvePartnerAddWorkerContext } from '@/modules/partner/lib/partnerAssistedWorker';
 import {
@@ -105,7 +106,7 @@ export default function EmitraDashboardPage() {
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold mb-1">
-            Welcome, {profile?.full_name?.split(' ')[0] || 'Partner'}
+            Welcome, {partnerDisplayName(row.owner_name, profile?.full_name)}
           </h1>
           <div className="flex flex-wrap items-center gap-2 mt-1">
             <Badge variant={operational ? 'default' : 'secondary'}>{row.status.replace('_', ' ')}</Badge>

@@ -7518,6 +7518,21 @@ export type Database = {
         Args: { p_scopes: string[] }
         Returns: string[]
       }
+      admin_partner_registered_workers: {
+        Args: { p_page?: number; p_page_size?: number; p_partner_id: string }
+        Returns: Json
+      }
+      admin_partner_registration_report: {
+        Args: {
+          p_from: string
+          p_page?: number
+          p_page_size?: number
+          p_search?: string
+          p_sort?: string
+          p_to: string
+        }
+        Returns: Json
+      }
       admin_platform_metrics: { Args: { p_months: number }; Returns: Json }
       admin_process_payout: {
         Args: {
@@ -8103,6 +8118,17 @@ export type Database = {
         Returns: string
       }
       create_job_share: { Args: { p_job_id: string }; Returns: string }
+      create_partner_phone_verified_worker: {
+        Args: {
+          p_contact_email?: string
+          p_email: string
+          p_full_name: string
+          p_partner_user_id: string
+          p_password: string
+          p_phone: string
+        }
+        Returns: string
+      }
       create_phone_verified_partner_account: {
         Args: {
           p_email: string
@@ -8145,6 +8171,7 @@ export type Database = {
           wallet_pending: number
         }[]
       }
+      emitra_contact_mobile: { Args: { p_mobile: string }; Returns: string }
       emitra_set_worker_archived: {
         Args: {
           p_archived?: boolean
@@ -8597,6 +8624,10 @@ export type Database = {
           >
         }
         Returns: boolean
+      }
+      partner_save_contact_mobile: {
+        Args: { p_mobile: string }
+        Returns: string
       }
       partners_self_update_allowed: {
         Args: {

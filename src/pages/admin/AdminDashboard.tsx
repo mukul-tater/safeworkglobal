@@ -14,6 +14,7 @@ import ErrorBanner from '@/components/admin/dashboard/ErrorBanner';
 import KpiTiles from '@/components/admin/dashboard/KpiTiles';
 import NeedsActionTable from '@/components/admin/dashboard/NeedsActionTable';
 import PartnerNetworkCard from '@/components/admin/dashboard/PartnerNetworkCard';
+import PartnerRegistrationCard from '@/components/admin/dashboard/PartnerRegistrationCard';
 import PipelineCard from '@/components/admin/dashboard/PipelineCard';
 import RecentAdminActivity from '@/components/admin/dashboard/RecentAdminActivity';
 import { RecentJobs, RecentSignups } from '@/components/admin/dashboard/RecentLists';
@@ -131,6 +132,7 @@ export default function AdminDashboard() {
           )}
 
           <KpiTiles summary={summary} previousLabel={previousLabel} />
+          {allowed('operations') && <div className="mt-6"><PartnerRegistrationCard period={period} /></div>}
 
           <div className="mt-6 grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-3">
             <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">

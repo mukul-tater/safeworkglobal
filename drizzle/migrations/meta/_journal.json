@@ -253,6 +253,13 @@
       "when": 1798086651120,
       "tag": "0035_apply_pending_admin_portal_migrations",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798173253957,
+      "tag": "0036_partner_registration_attribution",
+      "breakpoints": true
     }
   ]
 }

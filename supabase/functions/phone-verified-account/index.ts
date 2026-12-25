@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
+import { z } from 'npm:zod@3.25.76'
 import { verifiedMobileFromIdToken } from '../_shared/firebasePhone.ts'
 import {
   findValidSignupEmailTicket,
@@ -28,20 +29,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json(500, { error: 'Server is not configured for account creation.' })
   }
 
-  let payload: {
-    action?: unknown
-    mobile?: unknown
-    idToken?: unknown
-    email?: unknown
-    password?: unknown
-    fullName?: unknown
-    emailOtpTicket?: unknown
-  }
-  try {
-    payload = await req.json()
-  } catch {
-    return json(400, { error: 'Invalid request.' })
-  }
+  const parsed = z.object({
+    action: z.enum(['create_worker','create_partner','bind_mobile']), mobile: z.string().max(30),
+    idToken: z.string().min(1).max(16000), email: z.string().max(320).optional(),
+    password: z.string().max(72).optional(), fullName: z.string().max(160).optional(),
+    emailOtpTicket: z.string().max(4000).optional(), assisted: z.boolean().optional(),
+    contactEmail: z.string().email().max(320).optional(),
+  }).strict().safeParse(await req.json().catch(() => null))
+  if (!parsed.success) return json(400, { error: 'Invalid account request. Check the submitted details.' })
+  const payload = parsed.data
 
   const action = String(payload.action || '').trim()
   if (!['create_worker', 'create_partner', 'bind_mobile'].includes(action)) {
@@ -114,17 +110,17 @@ Deno.serve(async (req: Request): Promise<Response> => {
         return json(400, { error: 'Verify your email with the OTP we sent, then try again.' })
       }
     }
-    const rpcName =
-      action === 'create_partner'
-        ? 'create_phone_verified_partner_account'
-        : 'create_phone_verified_worker_account'
-
-    const { data: userId, error } = await admin.rpc(rpcName, {
-      p_email: email,
-      p_password: password,
-      p_full_name: fullName,
-      p_phone: mobile,
-    })
+    let partnerUserId: string | null = null
+    if (action === 'create_worker' && payload.assisted) {
+      const token = (req.headers.get('Authorization') || '').replace(/^Bearer /i,'')
+      const { data, error } = await admin.auth.getUser(token)
+      if (error || !data.user) return json(401, { error: 'Partner sign-in is required.' })
+      partnerUserId = data.user.id
+    }
+    const args = { p_email: email, p_password: password, p_full_name: fullName, p_phone: mobile }
+    const { data: userId, error } = partnerUserId
+      ? await admin.rpc('create_partner_phone_verified_worker', { ...args, p_partner_user_id: partnerUserId, p_contact_email: payload.contactEmail || null })
+      : await admin.rpc(action === 'create_partner' ? 'create_phone_verified_partner_account' : 'create_phone_verified_worker_account', args)
     if (error) {
       const msg = error.message || 'Could not create account.'
       if (/email already registered/i.test(msg)) {

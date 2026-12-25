@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { adminRecords } from '@/lib/adminRecords';
 import { workerRegistrationSource } from '@/lib/adminWorkerSource';
+import { partnerDisplayName } from '@/lib/partnerContact';
 import { displayableEmail } from '@/lib/workerAuthEmail';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -49,9 +50,11 @@ function Source({ profile }: { profile: Record<string, any> | undefined }) {
     queryFn: async () => {
       const result: Record<string, any> = {};
       if (profile?.source_partner_id) {
-        const { data, error } = await supabase.from('partner_profiles').select('center_name, agency_name, owner_name, partner_code, emitra_id').eq('id', profile.source_partner_id).maybeSingle();
+        const { data, error } = await supabase.from('partner_profiles').select('user_id, center_name, agency_name, owner_name, partner_code, emitra_id, mobile').eq('id', profile.source_partner_id).maybeSingle();
         if (error) throw new Error('Could not load centre details');
-        Object.assign(result, { centre_reference: profile.source_partner_id, ...(data || { centre_name: 'Not available' }) });
+        const { data: account, error: accountError } = data?.user_id ? await supabase.from('profiles').select('full_name').eq('id', data.user_id).maybeSingle() : { data: null, error: null };
+        if (accountError) throw new Error('Could not load partner name');
+        Object.assign(result, { partner_name: partnerDisplayName(data?.owner_name, account?.full_name), centre_reference: profile.source_partner_id, ...(data || { centre_name: 'Not available' }) });
       }
       if (profile?.added_by_org_id) {
         const { data, error } = await supabase.from('partners').select('partner_code').eq('id', profile.added_by_org_id).maybeSingle();

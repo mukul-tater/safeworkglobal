@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { bindMobilePath, MOBILE_OTP_ROLES } from '@/lib/mobileVerification';
 import { hasOAuthCallbackInUrl } from '@/lib/oauthRedirect';
 import { isSigningOut } from '@/lib/signOut';
+import PartnerContactGate from '@/modules/emitra/components/PartnerContactGate';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -91,6 +92,8 @@ export default function ProtectedRoute({
     (requireMobileVerified !== false &&
       !!allowedRoles?.some((r) => MOBILE_OTP_ROLES.includes(r)) &&
       !allowedRoles.includes('admin'));
+
+  if (role === 'partner') return <PartnerContactGate requireMobileVerified={enforceMobile}>{children}</PartnerContactGate>;
 
   if (enforceMobile && role && MOBILE_OTP_ROLES.includes(role)) {
     if (profileLoading || !user?.id) {

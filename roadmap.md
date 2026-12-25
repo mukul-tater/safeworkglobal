@@ -102,3 +102,9 @@
 - [x] Rule tests, admin desktop/mobile checks and latest build verification: 40 tests passed; temporary draft job/charge/question saves, shared-paper confirmation, real worker/eMitra source, Users entry, missing-source/section retry, unsaved edits, public charge display and non-admin denial verified. Test jobs/questions/profile/access were removed.
 
 - [x] Correct the existing duplicate custom-field assignment in admin job saving; primary RPC saves passed without errors and admin-only access remained enforced.
+
+## Admin partner attribution and contact
+- [x] Add real registered-partner/source counts and paginated partner-worker drilldown; live dashboard showed 5 partners, 74 direct and 4 partner-created workers, with zero-worker partners and full-profile entry.
+- [x] Require missing 1StopAksh partner mobile once, preserve genuine operator names and existing auth; signed-in checks covered invalid/duplicate/save failure, reload, generic dashboard and direct Add Worker, plus unverified contact preservation.
+- [x] Enrich onboarding admin emails after committed worker attribution, without replaying old accounts; deployed email-onboarding, lsp-sso and phone-verified-account. One controlled partner-created worker email was sent to mukultater@safeworkglobal.com; account idempotency prevented another dispatch on role changes.
+- [x] Verify rules, secure access, browser behavior and email delivery: 27 rule tests + 3 read-only integration tests passed; live admin/partner desktop/mobile checks, report-error retry, service-only creation and anonymous/non-admin denial verified. Independent review found no critical/high issues. Temporary fixtures removed. Real 1StopAksh provider launch and end-to-end Firebase SMS signup were not replayed; inbox receipt is not observable from send logs. Screen changes await publishing.

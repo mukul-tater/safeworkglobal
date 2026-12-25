@@ -1,3 +1,4 @@
+import { genuinePartnerName } from '../_shared/partnerIdentity.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 import { LSP_ACTIVATABLE_STATUSES } from '../_shared/lspCentreActivation.ts'
@@ -433,7 +434,7 @@ async function provisionOrResolveIdentity(
   if (roleError || !roles?.some((row) => row.role === 'partner')) throw new Error('sso_account_not_partner')
 
   const { data: partner, error: partnerError } = await admin.from('partner_profiles')
-    .select('id,status,source_lsp_id,emitra_id,submitted_at,mobile')
+    .select('id,status,source_lsp_id,emitra_id,submitted_at,mobile,owner_name')
     .eq('user_id', userId).maybeSingle()
   if (partnerError) throw new Error('sso_partner_profile_lookup_failed')
   if (partner?.status === 'suspended' || partner?.status === 'rejected') throw new Error('sso_partner_account_inactive')
@@ -467,6 +468,7 @@ async function provisionOrResolveIdentity(
   const profilePatch: Json = {
     source_lsp_id: lspId,
     lsp_verified_at: new Date().toISOString(),
+    ...(genuinePartnerName(name) ? { owner_name: genuinePartnerName(name) } : {}),
     ...(emitraId ? { emitra_id: emitraId } : {}),
     ...(emailVerified ? { email } : {}),
     ...(verifiedPhoneCanBeLinked
@@ -498,6 +500,10 @@ async function provisionOrResolveIdentity(
     throw new Error('sso_partner_profile_update_failed')
   }
 
+  if (genuinePartnerName(name)) {
+    const { error: nameError } = await admin.from('profiles').update({ full_name: genuinePartnerName(name) }).eq('id', userId)
+    if (nameError) throw new Error('sso_partner_profile_update_failed')
+  }
   if (verifiedPhoneCanBeLinked) {
     await admin.from('profiles').update({ phone, mobile_verified: true }).eq('id', userId)
     await admin.auth.admin.updateUserById(userId, { user_metadata: { full_name: name, phone, mobile_verified: true, role: 'partner', auth_source: 'lsp_sso' } })

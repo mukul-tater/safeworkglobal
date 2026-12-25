@@ -125,6 +125,8 @@ export async function createVerifiedWorkerAccount(
       mobile: digits,
       idToken: input.idToken,
       emailOtpTicket: input.emailOtpTicket,
+      assisted: partnerSourced,
+      contactEmail: contactEmail || undefined,
     });
     if (!created.userId) throw new Error('Could not create account. Please try again.');
 

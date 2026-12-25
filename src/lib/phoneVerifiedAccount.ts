@@ -63,6 +63,8 @@ export async function createPhoneVerifiedWorkerAccount(input: {
   mobile: string;
   idToken: string;
   emailOtpTicket?: string;
+  assisted?: boolean;
+  contactEmail?: string;
 }): Promise<PhoneVerifiedAccountResult> {
   return invokePhoneVerifiedAccount({
     action: 'create_worker',
@@ -72,6 +74,8 @@ export async function createPhoneVerifiedWorkerAccount(input: {
     mobile: input.mobile,
     idToken: input.idToken,
     emailOtpTicket: input.emailOtpTicket,
+    assisted: input.assisted,
+    contactEmail: input.contactEmail,
   });
 }
 

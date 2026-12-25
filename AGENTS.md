@@ -18,7 +18,7 @@
 - Assessment checkout must price the journey job server-side and persist the charged total; verification and recovery must use that stored total, never recompute from mutable job prices or default charges.
 - Find Jobs resolves specific UAE trade keys, including Security Guard, independently of broad stored SEO/admin categories, so category backfills cannot make active listings unreachable.
 - Journey email trade labels prefer the applied job title over the stored quiz skill bucket, so stage and assessment emails cannot misrepresent the selected job.
-- New-account emails are triggered after committed role assignment through a secret-protected feature function with account-based idempotency, so every signup path is covered without altering authentication or replaying existing accounts; never add email queues or email-state tables.
+- New-account emails read committed role and source records with account-based idempotency; assisted creation commits attribution in the service-only wrapper before queued emails run, so no direct-source notice races partner attachment; never add email queues or email-state tables.
 - Worker journey passport category is explicitly collected with passport evidence, independently of education; PAN is omitted from new KYC writes so historical identity data is preserved.
 
 - Admin Workers and Users share the same worker-ID-keyed full-profile view, so contact, source, records and media do not diverge between entry points.
@@ -29,3 +29,6 @@
 - Admin status changes are recorded in `admin_actions` by database triggers that never block the change; don't add client-side inserts that duplicate a status change the trigger already records.
 - Dashboard queue counts and Work queue tabs share one definition (`src/lib/adminQueues.ts`, mirrored in `admin_dashboard_summary`); a count that fails to load is null and shown as unknown, never as 0.
 - Admin lists page on the server with exact counts, and admin analytics aggregate in admin-only RPCs; revenue figures use the stored amounts of paid `worker_assessment_payments`, never the unused `payments` table.
+
+- Partner registration analytics count unique accounts and aggregate worker attribution server-side with operations-scope checks; historical registration totals include archived accounts to avoid erasing recruitment history.
+- Verified LSP partners capture missing contact mobile through the shared operational gate and own-user RPC; contact capture never changes authentication or verification flags, so registration-free sign-in stays intact.

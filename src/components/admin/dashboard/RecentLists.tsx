@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { supabase } from '@/integrations/supabase/client';
 import { displayableEmail } from '@/lib/workerAuthEmail';
 import { cn } from '@/lib/utils';
+import { workerRegistrationSource } from '@/lib/adminWorkerSource';
 
 const ROLE_PRIORITY = ['admin', 'employer', 'partner', 'worker'];
 const ROLE_CLASS: Record<string, string> = {
@@ -21,7 +22,7 @@ const JOB_STATUS_CLASS: Record<string, string> = {
   DRAFT: 'bg-muted text-muted-foreground',
 };
 
-type RecentUser = { id: string; name: string; email: string; created_at: string; role: string };
+type RecentUser = { id: string; name: string; email: string; created_at: string; role: string; source?: string };
 
 async function loadRecentUsers(): Promise<RecentUser[]> {
   const { data: profiles, error } = await supabase
@@ -37,6 +38,12 @@ async function loadRecentUsers(): Promise<RecentUser[]> {
     if (rolesError) throw new Error(rolesError.message);
     for (const r of roles ?? []) rolesByUser.set(r.user_id, [...(rolesByUser.get(r.user_id) ?? []), String(r.role)]);
   }
+  const sourceByUser = new Map<string, string>();
+  if (ids.length) {
+    const { data: workers, error: sourceError } = await supabase.from('worker_profiles').select('user_id,source_type,source_partner_id,added_by_org_id').in('user_id', ids);
+    if (sourceError) ids.forEach(id => sourceByUser.set(id, 'Source not confirmed'));
+    else workers?.forEach(w => sourceByUser.set(w.user_id, workerRegistrationSource(w) === 'Organic' ? 'Direct' : workerRegistrationSource(w)));
+  }
   return (profiles ?? []).map((p) => {
     const roles = rolesByUser.get(p.id) ?? [];
     const role = ROLE_PRIORITY.find((r) => roles.includes(r)) ?? roles[0] ?? 'no role';
@@ -46,6 +53,7 @@ async function loadRecentUsers(): Promise<RecentUser[]> {
       email: displayableEmail(p.email) || 'No contact email yet',
       created_at: p.created_at,
       role,
+      source: role === 'worker' ? sourceByUser.get(p.id) || 'Source not confirmed' : undefined,
     };
   });
 }
@@ -95,6 +103,7 @@ export function RecentSignups() {
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{u.name}</p>
                 <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+                {u.source && <p className="text-xs text-muted-foreground">{u.source}</p>}
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <Badge className={cn('capitalize', ROLE_CLASS[u.role] ?? 'bg-muted text-muted-foreground')}>{u.role}</Badge>
